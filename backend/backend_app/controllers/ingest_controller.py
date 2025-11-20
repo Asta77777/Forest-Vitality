@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 from fastapi import APIRouter, Query
 from backend_app.services.ingest_service import ingest_scenes
 from typing import List
@@ -19,3 +20,4 @@ def ingest(
     Delegates: Fetch → Convert → Validate → Store.
     """
     return ingest_scenes(bbox, str(from_date), str(to_date))
+
