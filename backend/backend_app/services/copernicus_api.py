@@ -5,7 +5,10 @@ from dotenv import load_dotenv
 load_dotenv()
 
 TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
-SEARCH_URL = "https://catalogue.dataspace.copernicus.eu/stac/search"
+
+# ✅ UPDATED STAC SEARCH URL
+SEARCH_URL = "https://stac.dataspace.copernicus.eu/v1/search"
+
 
 class CopernicusAPIClient:
 
@@ -33,14 +36,21 @@ class CopernicusAPIClient:
         return response.json()["access_token"]
 
     def search_scenes(self, bbox, date_from, date_to):
-        headers = {"Authorization": f"Bearer {self.token}"}
+        headers = {
+            "Authorization": f"Bearer {self.token}",
+            "Content-Type": "application/json"
+        }
 
         payload = {
+            "collections": ["sentinel-2-l2a"],   # ✔ enforce Sentinel-2 only
             "bbox": bbox,
-            "collections": ["sentinel-2-l2a"],
             "datetime": f"{date_from}T00:00:00Z/{date_to}T23:59:59Z",
             "limit": 20
         }
+
+        # Debug print to verify the payload actually sent
+        print("Payload sent:", payload)
+        print("URL used:", SEARCH_URL)
 
         response = requests.post(SEARCH_URL, json=payload, headers=headers)
 
