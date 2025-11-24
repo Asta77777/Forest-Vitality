@@ -112,5 +112,3 @@ def find_municipality(name: str = Query(..., description="Name of the municipali
         "polygon": geometry,
         "bounding_box": bbox
     }
-
-print(find_municipality(name="Oldenbu"))
