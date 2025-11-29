@@ -3,9 +3,9 @@ from fastapi import HTTPException
 
 from backend_app.utils.geometry_utils import compute_bbox
 
-def search_municipality_by_name(name: str, municipality_index: Dict[str, Any]) -> List[Tuple[str, Dict[str, Any]]]:
+def search_municipalities(name: str, municipality_index: Dict[str, Any]) -> List[Tuple[str, Dict[str, Any]]]:
     """
-    Search for a municipality by name in the provided index.
+    Search for municipalities by name in the provided index.
     Returns a list of tuples containing (real name, geometry).
     """
     search_key = name.lower().strip()
@@ -32,12 +32,12 @@ def search_municipality_by_name(name: str, municipality_index: Dict[str, Any]) -
 
     return matches
 
-def lookup_municipality(name: str, municipality_index: Dict[str, Any]) -> List[Dict[str, Any]]:
+def get_municipality_details(name: str, municipality_index: Dict[str, Any]) -> List[Dict[str, Any]]:
     """
-    Search for a municipality by name and return a list of matches with polygon and bounding box.
+    Search for municipalities by name and return a list of matches with polygon and bounding box.
     """
     # Search using the service
-    found_municipalities = search_municipality_by_name(name, municipality_index)
+    found_municipalities = search_municipalities(name, municipality_index)
     
     results = []
     for real_name, geometry in found_municipalities:
