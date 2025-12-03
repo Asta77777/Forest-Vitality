@@ -1,9 +1,21 @@
-# backend_app/controllers/ingest_controller.py
-from fastapi import APIRouter
-from backend_app.services.ingest_service import run_ingestion
+from fastapi import APIRouter, Query
+from backend_app.services.ingest_service import ingest_scenes
+from typing import List
+from datetime import date
 
-router = APIRouter()
+router = APIRouter(
+    prefix="/ingest",
+    tags=["Ingestion"]
+)
 
-@router.post("/ingest")
-def ingest(from_date: str, to_date: str):
-    return run_ingestion(from_date, to_date)
+@router.post("/")
+def ingest(
+    bbox: List[float] = Query(..., description="Bounding box [min_lon, min_lat, max_lon, max_lat]"),
+    from_date: date = Query(..., description="Start date YYYY-MM-DD"),
+    to_date: date = Query(..., description="End date YYYY-MM-DD")
+):
+    """
+    High-level ingestion endpoint.
+    Delegates: Fetch → Convert → Validate → Store.
+    """
+    return ingest_scenes(bbox, str(from_date), str(to_date))

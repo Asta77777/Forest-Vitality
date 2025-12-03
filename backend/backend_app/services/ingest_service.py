@@ -1,23 +1,55 @@
-# Existing function (keep it)
-def run_ingestion(from_date: str, to_date: str) -> dict:
-    return {
-        "status": "started",
-        "from_date": from_date,
-        "to_date": to_date,
-    }
+from backend_app.services.copernicus_api import CopernicusAPIClient
+from backend_app.services.conversion_service import convert_raw_to_scene_metadata
+from backend_app.repositories.scene_repository import SceneRepository
+from backend_app.services.band_fetch_service import process_scene_bands
 
-# NEW ingestion service for Sentinel scenes
-class IngestionService:
-    def ingest_scene(self, raw_json):
-        """
-        Temporary placeholder until Ahmed writes the real logic.
-        For now, it prevents your sentinel/fetch endpoint from crashing.
-        """
-        print("Ingesting raw scene:", raw_json.get("id"))
-        return {
-            "status": "received",
-            "scene_id": raw_json.get("id")
-        }
 
-# This is what Sentinel controller will import
-ingestion_service = IngestionService()
+def ingest_scenes(bbox, from_date, to_date):
+
+    client = CopernicusAPIClient()
+    repository = SceneRepository()
+    token = client.token
+
+    raw = client.search_scenes(bbox, from_date, to_date)
+
+    if not raw or "features" not in raw:
+        return {"error": "No scenes found", "count": 0}
+
+    ingested = []
+
+    for feature in raw["features"]:
+
+        # Debug: inspect STAC structure
+        print("TOP LEVEL KEYS:", feature.keys())
+        print("PROPERTIES KEYS:", feature["properties"].keys())
+
+        try:
+            # Convert STAC → internal model
+            scene = convert_raw_to_scene_metadata(feature)
+
+            # Ensure product_id exists (critical for ZIP download)
+            if not hasattr(scene, "product_id") or not scene.product_id:
+                raise ValueError("Missing product_id in SceneMetadata (required for ZIP download)")
+
+            repository.store_scene(scene)
+
+            print(f"[INFO] Downloading and extracting bands for {scene.id}")
+
+            # ✔ NEW LOGIC — download ONE ZIP and extract only required bands
+            band_paths = process_scene_bands(
+                product_id=scene.product_id,
+                token=token,
+                scene_id=scene.id
+            )
+
+            # ✔ Save extracted band paths into OpenSearch
+            for band, path in band_paths.items():
+                repository.update_band_local_path(scene.id, band, path)
+                print(f"[OK] Saved {band} → {path}")
+
+            ingested.append(scene.id)
+
+        except Exception as e:
+            print(f"[ERROR] Scene failed: {e}")
+
+    return {"ingested": ingested, "count": len(ingested)}
