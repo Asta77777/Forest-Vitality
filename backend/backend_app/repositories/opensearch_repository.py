@@ -6,4 +6,5 @@ import os
 
 def get_client() -> OpenSearch:
     url = os.getenv("OPENSEARCH_URL", "http://localhost:9200")
-    return OpenSearch(hosts=[url])
+    return OpenSearch(hosts=[{"host": "localhost", "port": 9200}])
+

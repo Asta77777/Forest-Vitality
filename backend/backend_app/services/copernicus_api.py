@@ -6,9 +6,7 @@ load_dotenv()
 
 TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
 
-# ✅ UPDATED STAC SEARCH URL
 SEARCH_URL = "https://stac.dataspace.copernicus.eu/v1/search"
-
 
 class CopernicusAPIClient:
 
@@ -40,9 +38,20 @@ class CopernicusAPIClient:
             "Authorization": f"Bearer {self.token}",
             "Content-Type": "application/json"
         }
+        minLon, minLat, maxLon, maxLat = bbox
+        polygon = {
+        "type": "Polygon",
+        "coordinates": [[
+            [minLon, minLat],
+            [maxLon, minLat],
+            [maxLon, maxLat],
+            [minLon, maxLat],
+            [minLon, minLat]
+        ]]
+        }
 
         payload = {
-            "collections": ["sentinel-2-l2a"],   # ✔ enforce Sentinel-2 only
+            "collections": ["sentinel-2-l2a", "sentinel-2-l1c"],   # ✔ enforce Sentinel-2 only
             "bbox": bbox,
             "datetime": f"{date_from}T00:00:00Z/{date_to}T23:59:59Z",
             "limit": 20
@@ -53,6 +62,8 @@ class CopernicusAPIClient:
         print("URL used:", SEARCH_URL)
 
         response = requests.post(SEARCH_URL, json=payload, headers=headers)
+        print("STATUS:", response.status_code)
+        print("RAW RESPONSE:", response.text)
 
         if response.status_code != 200:
             print("SEARCH ERROR:", response.text)
