@@ -1,0 +1,65 @@
+# Root
+.DS_Store
+.idea/
+.vscode/
+.history/
+*.log
+logs/
+
+# Environment files
+.env
+.env.*
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Python (backend)
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.coverage
+coverage/
+
+# Backend data & artifacts
+backend/data/
+backend/datasets/
+backend/storage/
+backend/downloads/
+backend/.cache/
+backend/tmp/
+backend/*.db
+backend/*.sqlite
+backend/*.sqlite3
+
+# Node/JS (frontend)
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/.turbo/
+frontend/.cache/
+frontend/.eslintcache
+
+# Build outputs
+dist/
+build/
+out/
+tmp/
+cache/
+.cache/
+
+# Docker & infra
+infra/.env
+infra/.env.*
+infra/.docker/
+docker-compose.override.yml
+**/.dockerignore
+
+# OS-specific
+Thumbs.db
+
