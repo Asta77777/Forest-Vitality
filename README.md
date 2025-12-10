@@ -1,6 +1,159 @@
 # Forest-vitality
 
+A forest vitality monitoring application that uses satellite imagery and vegetation indices to analyze forest health.
 
+---
+
+## 📁 Project Structure
+
+```
+Forest-vitality/
+├── backend/                 # FastAPI backend
+├── frontend/                # React + TypeScript frontend
+├── infra/                   # Docker & infrastructure
+└── docs/                    # Documentation
+```
+
+---
+
+## 🖥️ Frontend Architecture
+
+The frontend is built with **React**, **TypeScript**, and **Vite**.
+
+### Folder Structure
+
+```
+frontend/src/
+├── api/                    # API layer
+│   ├── httpClient.ts       # Axios/fetch configuration
+│   ├── vitalityApi.ts      # Vitality index API calls
+│   ├── sentinelApi.ts      # Sentinel satellite data API
+│   └── ingestApi.ts        # Data ingestion API
+│
+├── components/             # Reusable UI components
+│   ├── layout/             # Sidebar, Topbar
+│   ├── map/                # MapView, DrawTools, IndexLegend
+│   ├── indexCalculator/    # IndexSelector, RunAnalysisButton
+│   └── ai/                 # AiChatPanel, InsightCard
+│
+├── config/                 # Configuration
+│   └── env.ts              # Environment variables
+│
+├── constants/              # App-wide constants
+│   ├── routes.ts           # Route path definitions
+│   ├── api.ts              # API endpoint constants
+│   └── map.ts              # Map configuration (zoom, center, colors)
+│
+├── hooks/                  # Custom React hooks
+│   ├── useAuth.ts          # Authentication logic
+│   ├── useMap.ts           # Map interactions
+│   └── useAnalysis.ts      # Analysis operations
+│
+├── layouts/                # Page layout wrappers
+│   ├── AuthLayout.tsx      # Layout for auth pages
+│   └── MainLayout.tsx      # Main app layout with sidebar
+│
+├── pages/                  # Page components (routes)
+│   ├── LoginPage.tsx
+│   ├── AiInsightsPage.tsx
+│   └── dashboard/
+│       ├── RegionSelectPage.tsx
+│       ├── IndexAnalysisPage.tsx
+│       └── SplitComparisonPage.tsx
+│
+├── router/                 # Routing configuration
+│   └── AppRouter.tsx       # React Router setup
+│
+├── state/                  # State management
+│   ├── queryClient.ts      # React Query configuration
+│   └── useRegionStore.ts   # Zustand store for regions
+│
+├── styles/                 # Styling
+│   ├── global.css          # Global styles
+│   └── theme.ts            # Theme configuration
+│
+├── types/                  # TypeScript type definitions
+│   ├── api.ts              # API response types
+│   ├── geometry.ts         # GeoJSON, coordinates
+│   ├── vitality.ts         # Vitality indices types
+│   └── user.ts             # User/auth types
+│
+└── utils/                  # Utility functions
+    ├── formatters.ts       # Date, number formatting
+    ├── validators.ts       # Form validation
+    └── geoUtils.ts         # Geospatial utilities
+```
+
+### Frontend Setup
+
+```bash
+# Navigate to frontend
+cd frontend
+
+# Install dependencies
+npm install
+
+# Create environment file
+cp .env.example .env
+
+# Start development server
+npm run dev
+```
+
+### Environment Variables
+
+Create a `.env` file in the `frontend/` directory:
+
+```env
+VITE_API_BASE_URL=http://localhost:8000
+VITE_SENTINEL_API_KEY=your_sentinel_api_key
+VITE_MAP_TILE_URL=https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png
+```
+
+### Available Scripts
+
+| Command | Description |
+|---------|-------------|
+| `npm run dev` | Start development server |
+| `npm run build` | Build for production |
+| `npm run preview` | Preview production build |
+| `npm run lint` | Run ESLint |
+
+---
+
+## 🔧 Backend Setup
+
+```bash
+# Navigate to backend
+cd backend
+
+# Create virtual environment
+python -m venv venv
+
+# Activate virtual environment
+# Windows:
+venv\Scripts\activate
+# Linux/Mac:
+source venv/bin/activate
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Run the server
+uvicorn backend_app.main:app --reload
+```
+
+---
+
+## 🐳 Docker Setup
+
+```bash
+# Start all services
+cd infra
+docker-compose up -d
+```
+
+---
 
 ## Getting started
 
