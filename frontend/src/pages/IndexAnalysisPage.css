@@ -1,0 +1,143 @@
+/* Index Analysis Page Styles */
+.analysis-page {
+    display: flex;
+    height: calc(100vh - 130px);
+    gap: 1rem;
+    margin: -1.5rem;
+}
+
+.analysis-sidebar {
+    width: 340px;
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+}
+
+.analysis-controls {
+    padding: 1.25rem;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.control-title {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 1rem;
+    color: var(--text-primary);
+}
+
+.control-group {
+    margin-bottom: 1.25rem;
+}
+
+.control-label {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    margin-bottom: 0.5rem;
+}
+
+.region-select {
+    width: 100%;
+}
+
+.date-range {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.date-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.date-separator {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
+.results-section {
+    flex: 1;
+    padding: 1.25rem;
+    overflow-y: auto;
+}
+
+.empty-results {
+    text-align: center;
+    padding: 2rem 1rem;
+}
+
+.results-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.result-item {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 1rem;
+}
+
+.result-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.75rem;
+}
+
+.result-index {
+    font-weight: 600;
+}
+
+.result-stats {
+    display: flex;
+    gap: 1rem;
+}
+
+.stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+}
+
+.stat-label {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+}
+
+.stat-value {
+    font-size: 0.9rem;
+    font-weight: 600;
+    font-family: 'Monaco', 'Consolas', monospace;
+    color: var(--text-primary);
+}
+
+.analysis-map-container {
+    flex: 1;
+    position: relative;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .analysis-page {
+        flex-direction: column;
+        height: auto;
+    }
+
+    .analysis-sidebar {
+        width: 100%;
+        max-height: 400px;
+    }
+
+    .analysis-map-container {
+        min-height: 400px;
+    }
+}

@@ -1,0 +1,196 @@
+/* Split Comparison Page Styles */
+.comparison-page {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 130px);
+    margin: -1.5rem;
+}
+
+.comparison-header {
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+    padding: 1rem 1.5rem;
+}
+
+.header-controls {
+    display: flex;
+    align-items: flex-end;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.header-controls .control-group {
+    flex: 1;
+    min-width: 180px;
+}
+
+.header-controls .control-label {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-bottom: 0.4rem;
+    display: block;
+}
+
+.swap-button-container {
+    display: flex;
+    align-items: center;
+    padding-bottom: 2px;
+}
+
+.comparison-container {
+    flex: 1;
+    display: flex;
+    gap: 0;
+    overflow: hidden;
+}
+
+.comparison-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-primary);
+    position: relative;
+}
+
+.panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1rem;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.panel-date {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+
+.panel-map {
+    flex: 1;
+    position: relative;
+    min-height: 300px;
+}
+
+.panel-stats {
+    padding: 0.75rem 1rem;
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--border-color);
+}
+
+.stat-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.25rem 0;
+}
+
+.stat-row .stat-label {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.stat-row .stat-value {
+    font-size: 0.9rem;
+    font-weight: 600;
+    font-family: 'Monaco', 'Consolas', monospace;
+}
+
+.empty-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    gap: 0.75rem;
+}
+
+.empty-panel .empty-icon {
+    font-size: 2.5rem;
+    opacity: 0.5;
+}
+
+.comparison-divider {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 50px;
+    background: var(--bg-secondary);
+    border-left: 1px solid var(--border-color);
+    border-right: 1px solid var(--border-color);
+}
+
+.divider-line {
+    flex: 1;
+    width: 1px;
+    background: var(--border-color);
+}
+
+.divider-text {
+    padding: 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.difference-summary {
+    padding: 1rem 1.5rem;
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--border-color);
+}
+
+.difference-summary h4 {
+    font-size: 0.9rem;
+    margin-bottom: 0.75rem;
+}
+
+.diff-stats {
+    display: flex;
+    gap: 2rem;
+}
+
+.diff-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.diff-label {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.diff-value {
+    font-size: 1.25rem;
+    font-weight: 700;
+    font-family: 'Monaco', 'Consolas', monospace;
+}
+
+.diff-value.positive {
+    color: var(--success-color);
+}
+
+.diff-value.negative {
+    color: var(--danger-color);
+}
+
+/* Responsive */
+@media (max-width: 992px) {
+    .comparison-container {
+        flex-direction: column;
+    }
+
+    .comparison-divider {
+        flex-direction: row;
+        width: 100%;
+        height: 40px;
+        padding: 0 1rem;
+    }
+
+    .divider-line {
+        flex: 1;
+        height: 1px;
+        width: auto;
+    }
+}

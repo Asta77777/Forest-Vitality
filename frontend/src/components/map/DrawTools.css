@@ -1,0 +1,77 @@
+/* Draw Tools Styles */
+.draw-tools {
+    position: absolute;
+    top: 1rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.draw-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    padding: 0.75rem 1rem;
+    box-shadow: var(--shadow-lg);
+}
+
+.toolbar-info {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.toolbar-icon {
+    font-size: 1.25rem;
+}
+
+.toolbar-text {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.toolbar-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.draw-instructions {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 0.75rem 1rem;
+    box-shadow: var(--shadow-md);
+    max-width: 400px;
+}
+
+.draw-instructions p {
+    margin: 0;
+    font-size: 0.85rem;
+}
+
+.draw-instructions p+p {
+    margin-top: 0.5rem;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .draw-tools {
+        width: calc(100% - 2rem);
+    }
+
+    .draw-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .toolbar-actions {
+        justify-content: flex-end;
+    }
+}
