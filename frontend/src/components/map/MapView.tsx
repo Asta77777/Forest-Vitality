@@ -34,6 +34,7 @@ export const MapView = ({
       minZoom: MAP_CONFIG.MIN_ZOOM,
       maxZoom: MAP_CONFIG.MAX_ZOOM,
       zoomControl: true,
+      worldCopyJump: true,
     });
 
     // Add tile layer

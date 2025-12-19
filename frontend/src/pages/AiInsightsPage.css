@@ -1,8 +1,7 @@
 /* AI Insights Page Styles */
 .insights-page {
     display: flex;
-    height: calc(100vh - 130px);
-    margin: -1.5rem;
+    height: 100%;
 }
 
 .insights-sidebar {

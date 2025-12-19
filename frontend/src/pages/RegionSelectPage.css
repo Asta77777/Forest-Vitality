@@ -1,9 +1,8 @@
 /* Region Select Page Styles */
 .region-page {
     display: flex;
-    height: calc(100vh - 130px);
-    gap: 1rem;
-    margin: -1.5rem;
+    height: 100%;
+    gap: 0;
 }
 
 .region-sidebar {
@@ -97,7 +96,7 @@
 .region-map-container {
     flex: 1;
     position: relative;
-    border-radius: var(--radius-lg);
+    border-radius: 0;
     overflow: hidden;
 }
 

@@ -1,9 +1,7 @@
 /* Index Analysis Page Styles - Collapsible Results Panel */
 .analysis-page {
     display: flex;
-    height: 100vh;
-    margin: -1.5rem;
-    margin-top: -1.5rem;
+    height: 100%;
     overflow: hidden;
 }
 
