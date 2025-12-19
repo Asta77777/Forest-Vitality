@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+
 from fastapi import APIRouter, Query
 from backend_app.services.ingest_service import ingest_scenes
 from typing import List

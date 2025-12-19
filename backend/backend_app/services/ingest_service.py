@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+
 from backend_app.services.copernicus_api import CopernicusAPIClient
 from backend_app.services.conversion_service import convert_raw_to_scene_metadata
 from backend_app.repositories.scene_repository import SceneRepository
@@ -54,40 +54,3 @@ def ingest_scenes(bbox, from_date, to_date):
             print(f"[ERROR] Scene failed: {e}")
 
     return {"ingested": ingested, "count": len(ingested)}
-=======
-from backend_app.models.scene import SceneMetadata
-from unittest.mock import MagicMock
-from backend_app.repositories.opensearch_repository import get_client
-
-class IngestionService:
-    def __init__(self, client=None):
-        self.client = client or get_client()
-        self.scene_index = "scenes"
-
-        #TESTING. REMOVE LATER!
-        ##########################################################
-        if client == None:
-            # Mock client to avoid needing OpenSearch
-            self.client = MagicMock()
-            self.client.indices.exists.return_value = True
-            self.client.index.return_value = {"result": "created"}
-        ##########################################################
-    def ingest_scene(self, raw_json: dict):
-        # validate required fields
-        required = ["id", "acquisition_date", "tile_id", "bands", "footprint"]
-        for field in required:
-            if field not in raw_json:
-                raise ValueError(f"Missing {field} in raw JSON")
-        
-        # convert
-        scene = SceneMetadata.from_raw(raw_json)
-        document = scene.to_document()
-        
-        # create index if not exists
-        if not self.client.indices.exists(index=self.scene_index):
-            self.client.indices.create(index=self.scene_index)
-        
-        # store in OpenSearch
-        self.client.index(index=self.scene_index, id=scene.id, body=document)
-        return scene.id
->>>>>>> fe09aac (Ingestion Service/ Controller + Metadata scene (Ahmed))

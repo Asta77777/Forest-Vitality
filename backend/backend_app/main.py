@@ -4,7 +4,7 @@ from backend_app.controllers.ingest_controller import router as ingest_router
 from backend_app.controllers.save_log_controller import router as save_log_router
 from backend_app.controllers.sentinel_controller import router as sentinel_router
 from backend_app.controllers.municipality_controller import router as municipality_router
-
+from backend_app.controllers.analysis_controller import router as analysis_router
 from backend_app.repositories.opensearch_repository import get_client
 
 
@@ -15,6 +15,8 @@ app.include_router(ingest_router)
 app.include_router(save_log_router)
 app.include_router(sentinel_router)
 app.include_router(municipality_router)
+app.include_router(analysis_router)
+
 
 
 @app.get("/health")
