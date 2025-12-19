@@ -1,4 +1,140 @@
-// Vitality Types - Placeholder
-// TODO: Define vitality-related types (indices, analysis results, etc.)
+// Vitality and Analysis Types
 
-export {};
+// Vegetation Index constants
+export const VegetationIndex = {
+    NDVI: 'NDVI',   // Normalized Difference Vegetation Index
+    EVI: 'EVI',     // Enhanced Vegetation Index
+    NDMI: 'NDMI',   // Normalized Difference Moisture Index
+    SAVI: 'SAVI',   // Soil Adjusted Vegetation Index
+    MSAVI: 'MSAVI', // Modified Soil Adjusted Vegetation Index
+    NBR: 'NBR',     // Normalized Burn Ratio
+} as const;
+
+export type VegetationIndex = typeof VegetationIndex[keyof typeof VegetationIndex];
+
+export interface IndexInfo {
+    id: VegetationIndex;
+    name: string;
+    description: string;
+    minValue: number;
+    maxValue: number;
+    colorScale: string[];
+}
+
+export const INDEX_INFO: Record<VegetationIndex, IndexInfo> = {
+    [VegetationIndex.NDVI]: {
+        id: VegetationIndex.NDVI,
+        name: 'NDVI',
+        description: 'Measures vegetation greenness and health',
+        minValue: -1,
+        maxValue: 1,
+        colorScale: ['#d73027', '#fc8d59', '#fee08b', '#d9ef8b', '#91cf60', '#1a9850'],
+    },
+    [VegetationIndex.EVI]: {
+        id: VegetationIndex.EVI,
+        name: 'EVI',
+        description: 'Enhanced vegetation index with atmospheric correction',
+        minValue: -1,
+        maxValue: 1,
+        colorScale: ['#d73027', '#fc8d59', '#fee08b', '#d9ef8b', '#91cf60', '#1a9850'],
+    },
+    [VegetationIndex.NDMI]: {
+        id: VegetationIndex.NDMI,
+        name: 'NDMI',
+        description: 'Measures vegetation water content',
+        minValue: -1,
+        maxValue: 1,
+        colorScale: ['#a50026', '#d73027', '#f46d43', '#74add1', '#4575b4', '#313695'],
+    },
+    [VegetationIndex.SAVI]: {
+        id: VegetationIndex.SAVI,
+        name: 'SAVI',
+        description: 'Minimizes soil brightness influences',
+        minValue: -1,
+        maxValue: 1,
+        colorScale: ['#d73027', '#fc8d59', '#fee08b', '#d9ef8b', '#91cf60', '#1a9850'],
+    },
+    [VegetationIndex.MSAVI]: {
+        id: VegetationIndex.MSAVI,
+        name: 'MSAVI',
+        description: 'Modified SAVI for low vegetation areas',
+        minValue: -1,
+        maxValue: 1,
+        colorScale: ['#d73027', '#fc8d59', '#fee08b', '#d9ef8b', '#91cf60', '#1a9850'],
+    },
+    [VegetationIndex.NBR]: {
+        id: VegetationIndex.NBR,
+        name: 'NBR',
+        description: 'Identifies burned areas and fire severity',
+        minValue: -1,
+        maxValue: 1,
+        colorScale: ['#7f3b08', '#b35806', '#e08214', '#fdb863', '#fee0b6', '#d8daeb'],
+    },
+};
+
+// Analysis types
+export interface AnalysisRequest {
+    regionId: string;
+    indexType: VegetationIndex;
+    startDate: string;
+    endDate: string;
+    cloudCoverMax?: number;
+}
+
+export interface AnalysisStats {
+    min: number;
+    max: number;
+    mean: number;
+    median: number;
+    stdDev: number;
+}
+
+// Analysis Status constants
+export const AnalysisStatus = {
+    PENDING: 'PENDING',
+    PROCESSING: 'PROCESSING',
+    COMPLETED: 'COMPLETED',
+    FAILED: 'FAILED',
+} as const;
+
+export type AnalysisStatus = typeof AnalysisStatus[keyof typeof AnalysisStatus];
+
+export interface AnalysisResult {
+    id: string;
+    regionId: string;
+    indexType: VegetationIndex;
+    startDate: string;
+    endDate: string;
+    stats: AnalysisStats;
+    imageUrl?: string;
+    overlayUrl?: string;
+    createdAt: string;
+    status: AnalysisStatus;
+    errorMessage?: string;
+}
+
+export interface AnalysisJob {
+    jobId: string;
+    status: AnalysisStatus;
+    progress: number;
+    result?: AnalysisResult;
+}
+
+// Sentinel image metadata
+export interface SentinelImage {
+    id: string;
+    date: string;
+    cloudCover: number;
+    coverage: number;
+    provider: string;
+    thumbnailUrl?: string;
+    downloadUrl?: string;
+}
+
+export interface SentinelQueryParams {
+    regionId?: string;
+    startDate: string;
+    endDate: string;
+    cloudCoverMax?: number;
+    limit?: number;
+}
