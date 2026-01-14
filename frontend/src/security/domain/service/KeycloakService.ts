@@ -3,77 +3,100 @@ import { SecurityConfig } from "../../SecurityConfig";
 export class KeycloakService {
   // === LOGIN REDIRECT ===
   login(): void {
-    const {
-      baseUrl: url,
-      realm,
-      clientId,
-      redirectUri,
-    } = SecurityConfig.keycloak;
+    const { baseUrl, realm, clientId, redirectUri } = SecurityConfig.keycloak;
 
     const authUrl =
-      `${url}/realms/${realm}/protocol/openid-connect/auth` +
+      `${baseUrl}/realms/${realm}/protocol/openid-connect/auth` +
       `?client_id=${encodeURIComponent(clientId)}` +
       `&redirect_uri=${encodeURIComponent(redirectUri)}` +
       `&response_type=code` +
-      `&scope=openid profile email`;
+      `&scope=openid%20profile%20email`;
 
+    console.log("[Keycloak] Redirecting to auth URL:", authUrl);
     window.location.href = authUrl;
   }
 
   // === TOKEN EXCHANGE ===
   async exchangeCodeForToken(code: string): Promise<string> {
-    const {
-      baseUrl: url,
-      realm,
+    const { baseUrl, realm, clientId, redirectUri } = SecurityConfig.keycloak;
+
+    const tokenUrl = `${baseUrl}/realms/${realm}/protocol/openid-connect/token`;
+
+    console.log("[Keycloak] Exchanging code for token...", {
+      tokenUrl,
       clientId,
       redirectUri,
-    } = SecurityConfig.keycloak;
+      codePreview: code ? `${code.slice(0, 10)}...` : "EMPTY",
+    });
 
-    const response = await fetch(
-      `${url}/realms/${realm}/protocol/openid-connect/token`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: new URLSearchParams({
-          grant_type: "authorization_code",
-          client_id: clientId,
-          code,
-          redirect_uri: redirectUri,
-        }),
-      }
-    );
+    const body = new URLSearchParams({
+      grant_type: "authorization_code",
+      client_id: clientId,
+      code,
+      redirect_uri: redirectUri,
+    });
 
+    const response = await fetch(tokenUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body,
+    });
+
+    // ✅ Always read response text first (so we can log it)
+    const responseText = await response.text();
+
+    // Try parse JSON (Keycloak usually returns JSON)
+    let data: any = null;
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      data = null;
+    }
+
+    // ❌ Error handling
     if (!response.ok) {
-      throw new Error("Failed to exchange code for token");
+      console.error("[Keycloak] Token exchange failed", {
+        status: response.status,
+        statusText: response.statusText,
+        responseBody: data ?? responseText,
+      });
+
+      const desc =
+        (data && (data.error_description || data.error)) || responseText;
+
+      throw new Error(
+        `Token exchange failed (${response.status} ${response.statusText}): ${desc}`
+      );
     }
 
-    const data = await response.json();
-
-    if (!data.access_token) {
-      throw new Error("No access token returned from Keycloak");
+    // ✅ Success path: validate token
+    const accessToken = data?.access_token;
+    if (!accessToken) {
+      console.error(
+        "[Keycloak] Token exchange succeeded but access_token missing:",
+        data ?? responseText
+      );
+      throw new Error("No access_token returned from Keycloak.");
     }
 
-    return data.access_token;
+    console.log("[Keycloak] Token exchange succeeded ✅");
+
+    return accessToken;
   }
 
   // === LOGOUT REDIRECT ===
   logout(): void {
-    const {
-      baseUrl: url,
-      realm,
-      clientId,
-      postLogoutRedirectUri,
-    } = SecurityConfig.keycloak;
+    const { baseUrl, realm, clientId, postLogoutRedirectUri } =
+      SecurityConfig.keycloak;
 
     const logoutUrl =
-      `${url}/realms/${realm}/protocol/openid-connect/logout` +
+      `${baseUrl}/realms/${realm}/protocol/openid-connect/logout` +
       `?client_id=${encodeURIComponent(clientId)}` +
-      `&post_logout_redirect_uri=${encodeURIComponent(
-        postLogoutRedirectUri
-      )}`;
+      `&post_logout_redirect_uri=${encodeURIComponent(postLogoutRedirectUri)}`;
 
+    console.log("[Keycloak] Redirecting to logout URL:", logoutUrl);
     window.location.href = logoutUrl;
   }
 }

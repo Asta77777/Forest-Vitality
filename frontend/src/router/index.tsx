@@ -3,6 +3,8 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import { MainLayout } from '../layouts/MainLayout';
 import { ROUTES } from '../constants/routes';
+import { AuthGuard } from "../security/ui/AuthGuard";
+import { SecurityRoutes } from "../security/ui/SecurityRoutes";
 
 // Lazy load pages for better performance
 const LoginPage = lazy(() => import('../pages/LoginPage'));
@@ -31,13 +33,21 @@ export const router = createBrowserRouter([
         path: ROUTES.LOGIN,
         element: withSuspense(LoginPage),
     },
+
+    // ✅ Keycloak callback + logout
+    ...SecurityRoutes,
+
     {
         path: ROUTES.HOME,
         element: <Navigate to={ROUTES.DASHBOARD} replace />,
     },
     {
         path: ROUTES.DASHBOARD,
-        element: <MainLayout />,
+        element: (
+            <AuthGuard>
+                <MainLayout />
+            </AuthGuard>
+        ),
         children: [
             {
                 index: true,
@@ -59,7 +69,11 @@ export const router = createBrowserRouter([
     },
     {
         path: ROUTES.AI_INSIGHTS,
-        element: <MainLayout />,
+        element: (
+            <AuthGuard>
+                <MainLayout />
+            </AuthGuard>
+        ),
         children: [
             {
                 index: true,

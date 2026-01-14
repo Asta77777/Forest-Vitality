@@ -1,121 +1,59 @@
-// Auth Hook - Mock Implementation
-// TODO: F2 should replace with real auth implementation
+// useAuth.ts - Bridge Hook (UI adapter)
+// Keeps existing UI working, delegates real logic to SecurityAPI
 
-import { useState, useCallback } from 'react';
-import type { User, LoginCredentials, AuthState } from '../types/user';
-
-const MOCK_USER: User = {
-    id: 'user-123',
-    email: 'demo@vitalityforest.de',
-    name: 'Demo User',
-    role: 'USER' as const,
-    createdAt: '2024-01-01T00:00:00Z',
-    lastLoginAt: new Date().toISOString(),
-};
-
-const AUTH_STORAGE_KEY = 'vitality_auth';
+import { useState, useCallback } from "react";
+import { SecurityAPI } from "../security/SecurityAPI";
+import type { LoginCredentials, AuthState } from "../types/user";
 
 interface UseAuthReturn {
-    user: User | null;
-    isAuthenticated: boolean;
-    isLoading: boolean;
-    error: string | null;
-    login: (credentials: LoginCredentials) => Promise<void>;
-    logout: () => void;
-    checkAuth: () => void;
+  user: AuthState["user"];
+  isAuthenticated: boolean;
+  isLoading: boolean;
+  error: string | null;
+  login: (credentials: LoginCredentials) => Promise<void>;
+  logout: () => void;
+  checkAuth: () => void;
 }
 
 export const useAuth = (): UseAuthReturn => {
-    const [state, setState] = useState<AuthState>(() => {
-        // Check localStorage for existing session
-        const stored = localStorage.getItem(AUTH_STORAGE_KEY);
-        if (stored) {
-            try {
-                const parsed = JSON.parse(stored);
-                return {
-                    user: parsed.user,
-                    isAuthenticated: true,
-                    isLoading: false,
-                    error: null,
-                };
-            } catch {
-                localStorage.removeItem(AUTH_STORAGE_KEY);
-            }
-        }
-        return {
-            user: null,
-            isAuthenticated: false,
-            isLoading: false,
-            error: null,
-        };
-    });
+  const [state, setState] = useState<AuthState>(() =>
+    SecurityAPI.getAuthState()
+  );
 
-    const login = useCallback(async (credentials: LoginCredentials) => {
-        setState((prev) => ({ ...prev, isLoading: true, error: null }));
+  const login = useCallback(async (_credentials: LoginCredentials) => {
+    setState((prev) => ({ ...prev, isLoading: true, error: null }));
 
-        // Simulate API call delay
-        await new Promise((resolve) => setTimeout(resolve, 800));
+    try {
+      // ✅ Keycloak redirect
+      SecurityAPI.login();
 
-        // Mock validation
-        if (credentials.email && credentials.password.length >= 4) {
-            const user = { ...MOCK_USER, email: credentials.email };
-            localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user }));
-            setState({
-                user,
-                isAuthenticated: true,
-                isLoading: false,
-                error: null,
-            });
-        } else {
-            setState({
-                user: null,
-                isAuthenticated: false,
-                isLoading: false,
-                error: 'Invalid email or password',
-            });
-        }
-    }, []);
+      // Redirect happens, but keeping this line is fine
+      setState(SecurityAPI.getAuthState());
+    } catch (err: any) {
+      setState({
+        ...SecurityAPI.getAuthState(),
+        isLoading: false,
+        error: err?.message ?? "Login failed",
+      });
+    }
+  }, []);
 
-    const logout = useCallback(() => {
-        localStorage.removeItem(AUTH_STORAGE_KEY);
-        setState({
-            user: null,
-            isAuthenticated: false,
-            isLoading: false,
-            error: null,
-        });
-    }, []);
+  const logout = useCallback(() => {
+    SecurityAPI.logout();
+    setState(SecurityAPI.getAuthState());
+  }, []);
 
-    const checkAuth = useCallback(() => {
-        const stored = localStorage.getItem(AUTH_STORAGE_KEY);
-        if (stored) {
-            try {
-                const parsed = JSON.parse(stored);
-                setState({
-                    user: parsed.user,
-                    isAuthenticated: true,
-                    isLoading: false,
-                    error: null,
-                });
-            } catch {
-                localStorage.removeItem(AUTH_STORAGE_KEY);
-                setState({
-                    user: null,
-                    isAuthenticated: false,
-                    isLoading: false,
-                    error: null,
-                });
-            }
-        }
-    }, []);
+  const checkAuth = useCallback(() => {
+    setState(SecurityAPI.getAuthState());
+  }, []);
 
-    return {
-        user: state.user,
-        isAuthenticated: state.isAuthenticated,
-        isLoading: state.isLoading,
-        error: state.error,
-        login,
-        logout,
-        checkAuth,
-    };
+  return {
+    user: state.user,
+    isAuthenticated: state.isAuthenticated,
+    isLoading: state.isLoading,
+    error: state.error,
+    login,
+    logout,
+    checkAuth,
+  };
 };

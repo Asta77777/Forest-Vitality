@@ -1,27 +1,24 @@
 // Login Page Component
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks';
-import { ROUTES } from '../constants/routes';
 import './LoginPage.css';
 
 const LoginPage = () => {
-    const navigate = useNavigate();
     const { login, isLoading, error, isAuthenticated } = useAuth();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
 
-    // Redirect if already authenticated
+    // If already authenticated, just don't show login form
+    // (AuthGuard / routes should handle redirect)
     if (isAuthenticated) {
-        navigate(ROUTES.DASHBOARD, { replace: true });
         return null;
     }
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
         await login({ email, password });
-        navigate(ROUTES.DASHBOARD);
+        
     };
 
     return (
@@ -93,7 +90,7 @@ const LoginPage = () => {
 
                     <div className="login-footer">
                         <p className="demo-hint">
-                            Demo-Account: Beliebige E-Mail & mind. 4 Zeichen Passwort
+                            Login via Keycloak
                         </p>
                     </div>
                 </div>
