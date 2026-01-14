@@ -138,3 +138,12 @@ export interface SentinelQueryParams {
     cloudCoverMax?: number;
     limit?: number;
 }
+
+// User-defined region for analysis
+export interface Region {
+    id: string;
+    name: string;
+    geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon;
+    created_at: string;
+    user_id?: string;
+}
