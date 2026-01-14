@@ -1,0 +1,66 @@
+/* Index Selector Styles */
+.index-selector {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.index-options {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.4rem;
+}
+
+.index-option {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.6rem 0.5rem;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.index-option:hover {
+    background: var(--bg-card);
+    border-color: var(--text-muted);
+}
+
+.index-option--selected {
+    background: var(--success-bg);
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+}
+
+.index-name {
+    font-weight: 600;
+}
+
+.index-check {
+    font-size: 0.7rem;
+}
+
+.index-description {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.6rem;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius-sm);
+}
+
+.desc-icon {
+    font-size: 0.85rem;
+}
+
+.desc-text {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
+}

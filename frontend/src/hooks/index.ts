@@ -1,4 +1,7 @@
 // Hooks barrel export
-export * from './useAuth';
-export * from './useMap';
-export * from './useAnalysis';
+export { useAuth } from './useAuth';
+export { useRegions } from './useRegions';
+export { useAnalysis } from './useAnalysis';
+export { useSentinelImages } from './useSentinelImages';
+export { useAiInsights } from './useAiInsights';
+export type { AiInsight } from './useAiInsights';

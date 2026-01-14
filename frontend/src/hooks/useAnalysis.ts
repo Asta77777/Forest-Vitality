@@ -1,130 +1,119 @@
-/**
- * Analysis Hooks - React Query hooks for regions, analysis, and Sentinel data
- */
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import * as vitalityApi from '../api/vitalityApi';
-import * as sentinelApi from '../api/sentinelApi';
-import * as ingestApi from '../api/ingestApi';
-import type { Region, SentinelSearchParams } from '../types/vitality';
+// Analysis Hook - Mock Implementation
+// TODO: F2 should replace with React Query implementation
 
-// Query keys for cache management
-export const queryKeys = {
-  regions: ['regions'] as const,
-  region: (id: string) => ['regions', id] as const,
-  analysis: (regionId: string) => ['analysis', regionId] as const,
-  sentinelScenes: (params: SentinelSearchParams) => ['sentinel', params] as const,
-};
+import { useState, useCallback } from 'react';
+import type { AnalysisRequest, AnalysisResult, AnalysisJob } from '../types/vitality';
+import { AnalysisStatus, VegetationIndex } from '../types/vitality';
 
-/**
- * Fetch all regions for the current user
- */
-export const useRegions = () => {
-  return useQuery({
-    queryKey: queryKeys.regions,
-    queryFn: vitalityApi.getRegions,
-  });
-};
-
-/**
- * Fetch a specific region by ID
- */
-export const useRegion = (id: string) => {
-  return useQuery({
-    queryKey: queryKeys.region(id),
-    queryFn: () => vitalityApi.getRegionById(id),
-    enabled: !!id, // Only fetch if id exists
-  });
-};
-
-/**
- * Create a new region
- */
-export const useCreateRegion = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: vitalityApi.createRegion,
-    onSuccess: () => {
-      // Invalidate regions cache to refetch the list
-      queryClient.invalidateQueries({ queryKey: queryKeys.regions });
+// Mock analysis results
+const MOCK_RESULTS: AnalysisResult[] = [
+    {
+        id: 'analysis-1',
+        regionId: 'region-1',
+        indexType: VegetationIndex.NDVI,
+        startDate: '2024-06-01',
+        endDate: '2024-06-30',
+        stats: { min: 0.12, max: 0.89, mean: 0.65, median: 0.68, stdDev: 0.15 },
+        createdAt: '2024-07-01T10:00:00Z',
+        status: AnalysisStatus.COMPLETED,
     },
-  });
-};
-
-/**
- * Update an existing region
- */
-export const useUpdateRegion = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Partial<Region> }) =>
-      vitalityApi.updateRegion(id, data),
-    onSuccess: (_, variables) => {
-      // Invalidate both the specific region and the regions list
-      queryClient.invalidateQueries({ queryKey: queryKeys.region(variables.id) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.regions });
+    {
+        id: 'analysis-2',
+        regionId: 'region-2',
+        indexType: VegetationIndex.NDMI,
+        startDate: '2024-05-01',
+        endDate: '2024-05-31',
+        stats: { min: -0.2, max: 0.75, mean: 0.42, median: 0.45, stdDev: 0.18 },
+        createdAt: '2024-06-05T14:30:00Z',
+        status: AnalysisStatus.COMPLETED,
     },
-  });
-};
+];
 
-/**
- * Delete a region
- */
-export const useDeleteRegion = () => {
-  const queryClient = useQueryClient();
+interface UseAnalysisReturn {
+    results: AnalysisResult[];
+    currentJob: AnalysisJob | null;
+    isLoading: boolean;
+    error: string | null;
+    runAnalysis: (request: AnalysisRequest) => Promise<AnalysisJob>;
+    getResultsByRegion: (regionId: string) => AnalysisResult[];
+    getResultById: (analysisId: string) => AnalysisResult | undefined;
+}
 
-  return useMutation({
-    mutationFn: vitalityApi.deleteRegion,
-    onSuccess: () => {
-      // Invalidate regions cache after deletion
-      queryClient.invalidateQueries({ queryKey: queryKeys.regions });
-    },
-  });
-};
+export const useAnalysis = (): UseAnalysisReturn => {
+    const [results, setResults] = useState<AnalysisResult[]>(MOCK_RESULTS);
+    const [currentJob, setCurrentJob] = useState<AnalysisJob | null>(null);
+    const [isLoading, setIsLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
-/**
- * Run vegetation index analysis on a region
- */
-export const useRunAnalysis = () => {
-  const queryClient = useQueryClient();
+    const runAnalysis = useCallback(async (request: AnalysisRequest): Promise<AnalysisJob> => {
+        setIsLoading(true);
+        setError(null);
 
-  return useMutation({
-    mutationFn: vitalityApi.runAnalysis,
-    onSuccess: (_, variables) => {
-      // Invalidate analysis cache for this region
-      queryClient.invalidateQueries({ queryKey: queryKeys.analysis(variables.region_id) });
-    },
-  });
-};
+        const jobId = `job-${Date.now()}`;
+        const job: AnalysisJob = {
+            jobId,
+            status: AnalysisStatus.PENDING,
+            progress: 0,
+        };
 
-/**
- * Fetch analysis results for a region
- */
-export const useAnalysisResults = (regionId: string) => {
-  return useQuery({
-    queryKey: queryKeys.analysis(regionId),
-    queryFn: () => vitalityApi.getAnalysisResults(regionId),
-    enabled: !!regionId, // Only fetch if regionId exists
-  });
-};
+        setCurrentJob(job);
 
-/**
- * Search for Sentinel-2 scenes
- */
-export const useSentinelScenes = (params: SentinelSearchParams) => {
-  return useQuery({
-    queryKey: queryKeys.sentinelScenes(params),
-    queryFn: () => sentinelApi.searchSentinelScenes(params),
-    enabled: params.bbox.length === 4, // Only fetch if bbox is valid
-  });
-};
+        // Simulate job progress
+        for (let progress = 0; progress <= 100; progress += 20) {
+            await new Promise((resolve) => setTimeout(resolve, 400));
+            setCurrentJob({
+                ...job,
+                status: progress < 100 ? AnalysisStatus.PROCESSING : AnalysisStatus.COMPLETED,
+                progress,
+            });
+        }
 
-/**
- * Trigger data ingestion for Sentinel scenes
- */
-export const useTriggerIngestion = () => {
-  return useMutation({
-    mutationFn: ingestApi.triggerIngestion,
-  });
+        // Create mock result
+        const newResult: AnalysisResult = {
+            id: `analysis-${Date.now()}`,
+            regionId: request.regionId,
+            indexType: request.indexType,
+            startDate: request.startDate,
+            endDate: request.endDate,
+            stats: {
+                min: Math.random() * 0.3 - 0.1,
+                max: 0.7 + Math.random() * 0.3,
+                mean: 0.4 + Math.random() * 0.3,
+                median: 0.45 + Math.random() * 0.25,
+                stdDev: 0.1 + Math.random() * 0.15,
+            },
+            createdAt: new Date().toISOString(),
+            status: AnalysisStatus.COMPLETED,
+        };
+
+        setResults((prev) => [newResult, ...prev]);
+        setCurrentJob({ ...job, status: AnalysisStatus.COMPLETED, progress: 100, result: newResult });
+        setIsLoading(false);
+
+        return { ...job, status: AnalysisStatus.COMPLETED, progress: 100, result: newResult };
+    }, []);
+
+    const getResultsByRegion = useCallback(
+        (regionId: string): AnalysisResult[] => {
+            return results.filter((r) => r.regionId === regionId);
+        },
+        [results]
+    );
+
+    const getResultById = useCallback(
+        (analysisId: string): AnalysisResult | undefined => {
+            return results.find((r) => r.id === analysisId);
+        },
+        [results]
+    );
+
+    return {
+        results,
+        currentJob,
+        isLoading,
+        error,
+        runAnalysis,
+        getResultsByRegion,
+        getResultById,
+    };
 };
