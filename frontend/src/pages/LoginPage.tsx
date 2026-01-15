@@ -1,13 +1,9 @@
 // Login Page Component
-import { useState } from 'react';
-import type { FormEvent } from 'react';
 import { useAuth } from '../hooks';
 import './LoginPage.css';
 
 const LoginPage = () => {
     const { login, isLoading, error, isAuthenticated } = useAuth();
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
 
     // If already authenticated, just don't show login form
     // (AuthGuard / routes should handle redirect)
@@ -15,10 +11,8 @@ const LoginPage = () => {
         return null;
     }
 
-    const handleSubmit = async (e: FormEvent) => {
-        e.preventDefault();
-        await login({ email, password });
-        
+    const handleKeycloakLogin = async () => {
+        await login({} as any); // Credentials not needed, SecurityAPI.login() handles Keycloak redirect
     };
 
     return (
@@ -38,7 +32,7 @@ const LoginPage = () => {
                         <p className="login-subtitle">Waldgesundheits-Monitoring</p>
                     </div>
 
-                    <form className="login-form" onSubmit={handleSubmit}>
+                    <div className="login-content">
                         {error && (
                             <div className="alert alert-error">
                                 <span className="alert-icon">⚠️</span>
@@ -46,51 +40,26 @@ const LoginPage = () => {
                             </div>
                         )}
 
-                        <div className="form-group">
-                            <label htmlFor="email" className="form-label">E-Mail</label>
-                            <input
-                                id="email"
-                                type="email"
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                placeholder="ihre@email.de"
-                                required
-                                autoComplete="email"
-                            />
-                        </div>
-
-                        <div className="form-group">
-                            <label htmlFor="password" className="form-label">Passwort</label>
-                            <input
-                                id="password"
-                                type="password"
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                placeholder="••••••••"
-                                required
-                                autoComplete="current-password"
-                            />
-                        </div>
-
                         <button
-                            type="submit"
+                            type="button"
                             className="btn btn-primary login-btn"
+                            onClick={handleKeycloakLogin}
                             disabled={isLoading}
                         >
                             {isLoading ? (
                                 <>
                                     <span className="btn-spinner"></span>
-                                    Anmelden...
+                                    Weiterleitung zu Keycloak...
                                 </>
                             ) : (
-                                'Anmelden'
+                                '🔐 Login via Keycloak'
                             )}
                         </button>
-                    </form>
+                    </div>
 
                     <div className="login-footer">
                         <p className="demo-hint">
-                            Login via Keycloak
+                            Sichere Anmeldung über Keycloak Identity Provider
                         </p>
                     </div>
                 </div>
