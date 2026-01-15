@@ -48,7 +48,7 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:24.0.5
     container_name: keycloak
-    command: start-dev
+    command: start-dev --import-realm
     depends_on:
       - keycloak-db
     environment:
@@ -66,6 +66,9 @@ services:
       KC_HTTP_ENABLED: "true"
     ports:
       - "8080:8080"
+    volumes:
+      - ./keycloak/import:/opt/keycloak/data/import
+      - ./keycloak/themes/forest-vitality:/opt/keycloak/themes/forest-vitality
     networks:
       - forest-net
 

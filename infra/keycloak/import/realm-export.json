@@ -1,6 +1,7 @@
 {
   "id": "8b801933-68c1-4d0a-bf99-cd932435bea1",
   "realm": "geo-platform",
+  "loginTheme": "forest-vitality",
   "notBefore": 0,
   "defaultSignatureAlgorithm": "RS256",
   "revokeRefreshToken": false,
