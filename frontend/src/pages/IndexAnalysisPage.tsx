@@ -1,6 +1,8 @@
 // Index Analysis Page Component
 import { useState } from 'react';
 import { useRegions, useAnalysis } from '../hooks';
+import { useAuth } from '../hooks';
+import { canAnalyze } from '../utils/roleUtils';
 import { MapView } from '../components/map/MapView';
 import { IndexLegend } from '../components/map/IndexLegend';
 import { IndexSelector } from '../components/indexCalculator/IndexSelector';
@@ -11,6 +13,7 @@ import './IndexAnalysisPage.css';
 const IndexAnalysisPage = () => {
     const { regions, selectedRegion, selectRegion } = useRegions();
     const { currentJob, isLoading, runAnalysis, getResultsByRegion } = useAnalysis();
+    const { user } = useAuth();
 
     const [selectedIndex, setSelectedIndex] = useState<VegetationIndex>(VegetationIndex.NDVI);
     const [startDate, setStartDate] = useState(() => {
@@ -20,6 +23,9 @@ const IndexAnalysisPage = () => {
     });
     const [endDate, setEndDate] = useState(() => new Date().toISOString().split('T')[0]);
     const [resultsOpen, setResultsOpen] = useState(false);
+
+    // Check if user can run analysis
+    const userCanAnalyze = canAnalyze(user);
 
     const regionResults = selectedRegion ? getResultsByRegion(selectedRegion.id) : [];
     const latestResult = regionResults[0];
@@ -61,41 +67,52 @@ const IndexAnalysisPage = () => {
                 </div>
 
                 {/* Index Selection */}
-                <div className="control-group">
-                    <label className="control-label">Vegetationsindex</label>
-                    <IndexSelector
-                        selectedIndex={selectedIndex}
-                        onSelect={setSelectedIndex}
-                    />
-                </div>
+                {userCanAnalyze && (
+                    <>
+                        <div className="control-group">
+                            <label className="control-label">Vegetationsindex</label>
+                            <IndexSelector
+                                selectedIndex={selectedIndex}
+                                onSelect={setSelectedIndex}
+                            />
+                        </div>
 
-                {/* Date Range */}
-                <div className="control-group">
-                    <label className="control-label">Zeitraum</label>
-                    <div className="date-range">
-                        <input
-                            type="date"
-                            value={startDate}
-                            onChange={(e) => setStartDate(e.target.value)}
-                            className="date-input"
+                        {/* Date Range */}
+                        <div className="control-group">
+                            <label className="control-label">Zeitraum</label>
+                            <div className="date-range">
+                                <input
+                                    type="date"
+                                    value={startDate}
+                                    onChange={(e) => setStartDate(e.target.value)}
+                                    className="date-input"
+                                />
+                                <span className="date-separator">bis</span>
+                                <input
+                                    type="date"
+                                    value={endDate}
+                                    onChange={(e) => setEndDate(e.target.value)}
+                                    className="date-input"
+                                />
+                            </div>
+                        </div>
+
+                        {/* Run Button */}
+                        <RunAnalysisButton
+                            onClick={handleRunAnalysis}
+                            isLoading={isAnalyzing}
+                            disabled={!selectedRegion || isLoading}
+                            progress={currentJob?.progress}
                         />
-                        <span className="date-separator">bis</span>
-                        <input
-                            type="date"
-                            value={endDate}
-                            onChange={(e) => setEndDate(e.target.value)}
-                            className="date-input"
-                        />
+                    </>
+                )}
+
+                {!userCanAnalyze && (
+                    <div className="alert alert-info" style={{ marginTop: '1rem' }}>
+                        <span>🔒</span>
+                        <p>Sie haben keine Berechtigung, Analysen durchzuführen. Kontaktieren Sie einen Administrator.</p>
                     </div>
-                </div>
-
-                {/* Run Button */}
-                <RunAnalysisButton
-                    onClick={handleRunAnalysis}
-                    isLoading={isAnalyzing}
-                    disabled={!selectedRegion || isLoading}
-                    progress={currentJob?.progress}
-                />
+                )}
             </div>
 
             {/* Center - Map */}

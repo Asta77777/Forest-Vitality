@@ -1,6 +1,8 @@
 // Region Select Page Component
 import { useState } from 'react';
 import { useRegions } from '../hooks';
+import { useAuth } from '../hooks';
+import { canIngestData, isAdmin } from '../utils/roleUtils';
 import { MapView } from '../components/map/MapView';
 import { DrawTools } from '../components/map/DrawTools';
 import { RegionOverlayCard } from '../components/map/RegionOverlayCard';
@@ -9,10 +11,14 @@ import './RegionSelectPage.css';
 
 const RegionSelectPage = () => {
     const { regions, isLoading, selectedRegion, selectRegion, createRegion, deleteRegion } = useRegions();
+    const { user } = useAuth();
     const [isDrawing, setIsDrawing] = useState(false);
     const [newRegionName, setNewRegionName] = useState('');
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [drawnGeometry, setDrawnGeometry] = useState<GeoJSONPolygon | null>(null);
+
+    // Check if user can manage regions (create/delete)
+    const canManageRegions = canIngestData(user) || isAdmin(user);
 
     const handleStartDrawing = () => {
         setIsDrawing(true);
@@ -48,13 +54,15 @@ const RegionSelectPage = () => {
             <div className="region-sidebar">
                 <div className="sidebar-header-section">
                     <h2 className="section-title">Meine Regionen</h2>
-                    <button
-                        className="btn btn-primary btn-sm"
-                        onClick={handleStartDrawing}
-                        disabled={isDrawing}
-                    >
-                        ➕ Neue Region
-                    </button>
+                    {canManageRegions && (
+                        <button
+                            className="btn btn-primary btn-sm"
+                            onClick={handleStartDrawing}
+                            disabled={isDrawing}
+                        >
+                            ➕ Neue Region
+                        </button>
+                    )}
                 </div>
 
                 {isLoading ? (
@@ -84,16 +92,18 @@ const RegionSelectPage = () => {
                                             {region.areaHectares?.toLocaleString()} ha
                                         </p>
                                     </div>
-                                    <button
-                                        className="btn btn-icon btn-danger"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleDeleteRegion(region.id);
-                                        }}
-                                        title="Löschen"
-                                    >
-                                        🗑️
-                                    </button>
+                                    {canManageRegions && (
+                                        <button
+                                            className="btn btn-icon btn-danger"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                handleDeleteRegion(region.id);
+                                            }}
+                                            title="Löschen"
+                                        >
+                                            🗑️
+                                        </button>
+                                    )}
                                 </div>
                             ))
                         )}
