@@ -36,9 +36,15 @@ def ingest_scenes(bbox, from_date, to_date):
 
             print(f"[INFO] Downloading and extracting bands for {scene.id}")
 
-            # ✔ NEW LOGIC — download ONE ZIP and extract only required bands
+            # ✔ NEW LOGIC — stream specific bands
+            required_bands_list = ["B02", "B03", "B04", "B08", "B11"]
+            band_urls = {}
+            for band in scene.bands:
+                if band.name in required_bands_list:
+                    band_urls[band.name] = band.href
+
             band_paths = process_scene_bands(
-                product_id=scene.product_id,
+                band_urls=band_urls,
                 token=token,
                 scene_id=scene.id
             )

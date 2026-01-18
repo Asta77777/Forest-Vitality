@@ -1,105 +1,116 @@
 import os
-import zipfile
 import requests
+import boto3
 import rasterio
-from rasterio.enums import Resampling
+from rasterio.io import MemoryFile
+from concurrent.futures import ThreadPoolExecutor
+from botocore.client import Config
+from dotenv import load_dotenv
 
-# Only required vegetation bands
-REQUIRED_BANDS = ["B02", "B03", "B04", "B08", "B11"]
+load_dotenv()
 
+# MinIO Configuration
+MINIO_ENDPOINT = os.getenv("MINIO_ENDPOINT")
+ACCESS_KEY = os.getenv("MINIO_ACCESS_KEY")
+SECRET_KEY = os.getenv("MINIO_SECRET_KEY")
+BUCKET_NAME = os.getenv("MINIO_BUCKET")
 
-def download_product_zip(product_id: str, token: str, scene_id: str) -> str:
+def get_s3_client():
+    return boto3.client(
+        "s3",
+        endpoint_url=MINIO_ENDPOINT,
+        aws_access_key_id=ACCESS_KEY,
+        aws_secret_access_key=SECRET_KEY,
+        config=Config(signature_version="s3v4"),
+    )
+
+def process_single_band(band_name: str, url: str, token: str, scene_id: str, s3_client) -> str:
     """
-    Downloads the *entire* Sentinel-2 product ZIP using its product UUID.
+    Downloads individual band from URL, converts to GeoTIFF in-memory, uploads to MinIO.
+    Returns: S3 path (s3://bucket/key)
     """
-    url = f"https://zipper.dataspace.copernicus.eu/odata/v1/Products({product_id})/$value"
-    headers = {"Authorization": f"Bearer {token}"}
+    print(f"[INFO] Starting download for {band_name}...")
 
-    local_dir = f"data/bands/{scene_id}"
-    os.makedirs(local_dir, exist_ok=True)
+    try:
+        # Download the JP2 file via requests with Bearer token
+        headers = {"Authorization": f"Bearer {token}"}
+        response = requests.get(url, headers=headers, stream=True, timeout=300)
+        response.raise_for_status()
+        
+        # Read entire response into memory
+        content = response.content
+        print(f"[INFO] {band_name}: Downloaded {len(content) / (1024*1024):.1f} MB")
+        
+        # Open with rasterio from memory
+        with MemoryFile(content) as src_memfile:
+            with src_memfile.open() as src:
+                profile = src.profile
+                data = src.read(1)
 
-    zip_path = f"{local_dir}/{scene_id}.zip"
-
-    print(f"[INFO] Downloading product ZIP → {zip_path}")
-    response = requests.get(url, headers=headers, stream=True)
-    response.raise_for_status()
-
-    with open(zip_path, "wb") as f:
-        for chunk in response.iter_content(chunk_size=8192):
-            f.write(chunk)
-
-    return zip_path
-
-
-def extract_required_bands(zip_path: str, scene_id: str) -> dict:
-    """
-    Extracts only the required JP2 band files from a SAFE ZIP.
-    Returns dict: { "B02": <path>, ... }
-    """
-    output_dir = f"data/bands/{scene_id}/jp2"
-    os.makedirs(output_dir, exist_ok=True)
-
-    extracted = {}
-
-    with zipfile.ZipFile(zip_path, "r") as z:
-        members = z.namelist()
-
-        for band in REQUIRED_BANDS:
-            # match file pattern inside SAFE ZIP
-            candidates = [
-                m for m in members
-                if m.endswith(".jp2") and (
-                    f"_{band}_" in m or
-                    f"_{band}.jp2" in m or 
-                    m.split("/")[-1].startswith(band)
+                # Update profile for GeoTIFF with compression
+                profile.update(
+                    driver="GTiff",
+                    count=1,
+                    compress="deflate",
+                    tiled=True,
+                    blockxsize=256,
+                    blockysize=256
                 )
-            ]
 
-            if not candidates:
-                print(f"[WARN] Band {band} not found in ZIP")
-                continue
+                # Write to new in-memory file for upload
+                with MemoryFile() as dst_memfile:
+                    with dst_memfile.open(**profile) as dst:
+                        dst.write(data, 1)
+                    
+                    # Reset pointer to start of file to read bytes
+                    dst_memfile.seek(0)
+                    
+                    # Upload to MinIO
+                    object_key = f"{scene_id}/{band_name}.tif"
+                    print(f"[INFO] Uploading {band_name} to {BUCKET_NAME}/{object_key}...")
+                    s3_client.upload_fileobj(dst_memfile, BUCKET_NAME, object_key)
+                    
+                    print(f"[OK] {band_name} uploaded successfully")
+                    return f"s3://{BUCKET_NAME}/{object_key}"
 
-            target = candidates[0]  # best match
-            print(f"[INFO] Extracting {target}")
+    except Exception as e:
+        print(f"[ERROR] Failed to process band {band_name}: {e}")
+        return None
 
-            z.extract(target, output_dir)
-
-            extracted[band] = os.path.join(output_dir, target)
-
-    return extracted
-
-
-def convert_jp2_to_tif(jp2_path: str, tif_path: str):
+def process_scene_bands(band_urls: dict, token: str, scene_id: str) -> dict:
     """
-    Converts a JP2 raster to GeoTIFF.
+    Parallel processing of bands: Download -> Convert -> Upload
+    Input: { "B02": "https://...", ... }
+    Returns: { "B02": "s3://sentinel-bands/...", ... }
     """
-    with rasterio.open(jp2_path) as src:
-        profile = src.profile
-        data = src.read(1)
+    s3_client = get_s3_client()
+    
+    # Ensure bucket exists (best effort, though script checks it too)
+    try:
+        s3_client.head_bucket(Bucket=BUCKET_NAME)
+    except:
+        try:
+            s3_client.create_bucket(Bucket=BUCKET_NAME)
+        except Exception as e:
+            print(f"[WARN] Could not ensure bucket exists: {e}")
 
-        profile.update(driver="GTiff")
+    results = {}
+    
+    # Process bands in parallel (but not too many to avoid memory issues)
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        future_map = {
+            executor.submit(process_single_band, band, url, token, scene_id, s3_client): band
+            for band, url in band_urls.items()
+        }
 
-        with rasterio.open(tif_path, "w", **profile) as dst:
-            dst.write(data, 1)
+        for future in future_map:
+            band = future_map[future]
+            try:
+                s3_path = future.result()
+                if s3_path:
+                    results[band] = s3_path
+            except Exception as e:
+                print(f"[CRITICAL] Uncaught error in thread for {band}: {e}")
 
-
-def process_scene_bands(product_id: str, token: str, scene_id: str) -> dict:
-    """
-    Full pipeline:
-    1) Download ZIP
-    2) Extract needed bands
-    3) Convert to GeoTIFF
-    Returns dict { band: tif_path }
-    """
-
-    zip_path = download_product_zip(product_id, token, scene_id)
-    jp2_files = extract_required_bands(zip_path, scene_id)
-
-    tif_results = {}
-    for band, jp2 in jp2_files.items():
-        tif_path = f"data/bands/{scene_id}/{band}.tif"
-        convert_jp2_to_tif(jp2, tif_path)
-        tif_results[band] = tif_path
-
-    print(f"[OK] Bands processed for scene {scene_id}")
-    return tif_results
+    print(f"[OK] Processed {len(results)} bands for scene {scene_id}")
+    return results

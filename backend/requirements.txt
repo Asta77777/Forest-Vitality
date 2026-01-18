@@ -2,4 +2,5 @@ fastapi
 uvicorn[standard]
 opensearch-py
 python-dotenv
-
+rasterio
+boto3
