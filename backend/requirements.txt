@@ -4,3 +4,5 @@ opensearch-py
 python-dotenv
 rasterio
 boto3
+mgrs
+packaging

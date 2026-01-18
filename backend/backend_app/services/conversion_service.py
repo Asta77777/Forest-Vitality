@@ -41,6 +41,9 @@ def convert_raw_to_scene_metadata(raw: dict) -> SceneMetadata:
     # ---------------------------
     # TILE ID EXTRACTION
     # ---------------------------
+    scene_id = raw.get("id", "")
+    
+    # Try STAC properties first
     tile_id = (
         props.get("mgrs:tile")
         or props.get("sentinel:tile_id")
@@ -50,7 +53,16 @@ def convert_raw_to_scene_metadata(raw: dict) -> SceneMetadata:
             str(props.get("sentinel:grid_square", ""))
         )
     )
+    
+    # Fallback: Extract from scene ID (e.g., ...T32UMA_...)
+    if not tile_id or len(tile_id) < 3:
+        import re
+        tile_match = re.search(r'_T(\d{2}[A-Z]{3})_', scene_id)
+        if tile_match:
+            tile_id = tile_match.group(1)
+    
     tile_id = tile_id if tile_id and len(tile_id) >= 3 else "UNKNOWN"
+
 
     # ---------------------------
     # CLOUD COVER

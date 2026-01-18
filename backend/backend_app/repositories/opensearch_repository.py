@@ -5,6 +5,16 @@ import os
 
 
 def get_client() -> OpenSearch:
-    url = os.getenv("OPENSEARCH_URL", "http://localhost:9200")
-    return OpenSearch(hosts=[{"host": "localhost", "port": 9200}])
+    """
+    Create an OpenSearch client using environment variables.
+    """
+    host = os.getenv("OPENSEARCH_HOST", "localhost")
+    port = int(os.getenv("OPENSEARCH_PORT", "9200"))
+    use_ssl = os.getenv("OPENSEARCH_USE_SSL", "false").lower() == "true"
+    
+    return OpenSearch(
+        hosts=[{"host": host, "port": port}],
+        use_ssl=use_ssl,
+        verify_certs=False,  # Disable cert verification for self-signed certs
+    )
 

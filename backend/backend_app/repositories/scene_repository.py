@@ -1,6 +1,6 @@
 from backend_app.repositories.opensearch_repository import get_client
 from backend_app.models.scene_metadata import SceneMetadata
-import os
+from typing import Optional, List, Dict, Any
 
 SCENE_INDEX = "scenes"
 
@@ -19,6 +19,7 @@ class SceneRepository:
                     "mappings": {
                         "properties": {
                             "id": {"type": "keyword"},
+                            "product_id": {"type": "keyword"},
                             "acquisition_date": {"type": "date"},
                             "cloud_coverage": {"type": "float"},
                             "tile_id": {"type": "keyword"},
@@ -28,7 +29,7 @@ class SceneRepository:
                                 "properties": {
                                     "name": {"type": "keyword"},
                                     "href": {"type": "keyword"},
-                                    "local_path": {"type": "keyword"}  # ← NEW
+                                    "s3_path": {"type": "keyword"}  # S3/MinIO path
                                 }
                             },
                             "processing_level": {"type": "keyword"}
@@ -38,23 +39,72 @@ class SceneRepository:
             )
 
     def store_scene(self, scene: SceneMetadata):
+        """Store a scene's metadata in OpenSearch."""
         self.client.index(
             index=SCENE_INDEX,
             id=scene.id,
             body=scene.model_dump()
         )
 
-    def update_band_local_path(self, scene_id: str, band_name: str, local_path: str):
+    def update_band_s3_path(self, scene_id: str, band_name: str, s3_path: str):
+        """Update the S3 path for a specific band after upload to MinIO."""
         script = {
             "source": """
                 for (int i = 0; i < ctx._source.bands.size(); i++) {
                     if (ctx._source.bands[i].name == params.name) {
-                        ctx._source.bands[i].local_path = params.path;
+                        ctx._source.bands[i].s3_path = params.path;
                     }
                 }
             """,
             "lang": "painless",
-            "params": {"name": band_name, "path": local_path}
+            "params": {"name": band_name, "path": s3_path}
         }
-
         self.client.update(index=SCENE_INDEX, id=scene_id, body={"script": script})
+
+    def get_scene(self, scene_id: str) -> Optional[Dict[str, Any]]:
+        """Retrieve a scene by its ID."""
+        try:
+            response = self.client.get(index=SCENE_INDEX, id=scene_id)
+            return response["_source"] if response.get("found", True) else None
+        except Exception:
+            return None
+
+    def search_scenes_by_geometry(
+        self, 
+        geometry: Dict[str, Any], 
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        max_cloud_cover: float = 100.0
+    ) -> List[Dict[str, Any]]:
+        """
+        Search for scenes that intersect with the given GeoJSON geometry.
+        Optionally filter by date range and cloud coverage.
+        """
+        must_clauses = [
+            {
+                "geo_shape": {
+                    "footprint": {
+                        "shape": geometry,
+                        "relation": "intersects"
+                    }
+                }
+            },
+            {"range": {"cloud_coverage": {"lte": max_cloud_cover}}}
+        ]
+        
+        if start_date or end_date:
+            date_range = {}
+            if start_date:
+                date_range["gte"] = start_date
+            if end_date:
+                date_range["lte"] = end_date
+            must_clauses.append({"range": {"acquisition_date": date_range}})
+        
+        query = {"bool": {"must": must_clauses}}
+        
+        response = self.client.search(
+            index=SCENE_INDEX,
+            body={"query": query, "size": 100}
+        )
+        
+        return [hit["_source"] for hit in response["hits"]["hits"]]
