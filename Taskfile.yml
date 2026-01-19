@@ -22,11 +22,11 @@ tasks:
         Write-Host '  Forest Vitality - Development Services'
         Write-Host '==================================================='
         Write-Host ''
-        Write-Host '  Frontend:        http://localhost:5173'
-        Write-Host '  Backend API:     http://localhost:8000'
-        Write-Host '  API Docs:        http://localhost:8000/docs'
-        Write-Host '  Keycloak:        http://localhost:8080'
-        Write-Host '  OpenSearch:      http://localhost:9200'
+        Write-Host '  Frontend:        http://localhost:5173        (User: testuser, Pass: test123)'
+        Write-Host '  Backend API:     http://localhost:8000/docs   (run "task get-token" in terminal)'
+        Write-Host '  Keycloak:        http://localhost:8080        (User: admin, Pass: admin)'
+        Write-Host '  OpenSearch:      http://localhost:9200        (DBeaver to visualize)'
+        Write-Host '  MinIO Console:   http://localhost:9001        (User: admin, Pass: admin123)'
         Write-Host ''
         Write-Host '==================================================='
         Write-Host ''
@@ -49,3 +49,27 @@ tasks:
   stop:
     desc: Stop all Docker services
     cmd: docker-compose -f infra/docker-compose.yml stop
+
+  get-token:
+    desc: Get a Keycloak access token for testuser
+    silent: true
+    cmd: |
+      powershell -Command "
+        \$body = @{
+            client_id = 'geo-platform-backend';
+            username = 'testuser';
+            password = 'test123';
+            grant_type = 'password'
+        };
+        \$response = Invoke-RestMethod -Uri 'http://localhost:8080/realms/geo-platform/protocol/openid-connect/token' -Method Post -Body \$body;
+        Write-Host ''
+        Write-Host '==================================================='
+        Write-Host '  Access Token (Bearer)'
+        Write-Host '==================================================='
+        Write-Host \$response.access_token
+        Write-Host ''
+        Write-Host '==================================================='
+        Write-Host '  Copy the token above and use it in Backend API Docs'
+        Write-Host '==================================================='
+        Write-Host ''
+      "

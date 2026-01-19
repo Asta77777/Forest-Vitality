@@ -48,6 +48,33 @@
   "roles": {
     "realm": [
       {
+        "id": "role-viewer-id",
+        "name": "VIEWER",
+        "description": "Standard viewer role",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "8b801933-68c1-4d0a-bf99-cd932435bea1",
+        "attributes": {}
+      },
+      {
+        "id": "role-analyst-id",
+        "name": "ANALYST",
+        "description": "Analyst role",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "8b801933-68c1-4d0a-bf99-cd932435bea1",
+        "attributes": {}
+      },
+      {
+        "id": "role-admin-id",
+        "name": "SYSTEM_ADMIN",
+        "description": "Admin role",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "8b801933-68c1-4d0a-bf99-cd932435bea1",
+        "attributes": {}
+      },
+      {
         "id": "25cfcab2-4dfd-4308-87ab-73896583813d",
         "name": "uma_authorization",
         "description": "${role_uma_authorization}",
@@ -2203,5 +2230,54 @@
   },
   "clientPolicies": {
     "policies": []
-  }
+  },
+  "users": [
+    {
+      "id": "test-user-id-123",
+      "username": "testuser",
+      "email": "test@user.com",
+      "firstName": "Test",
+      "lastName": "User",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-geo-platform",
+        "ANALYST"
+      ]
+    },
+    {
+      "id": "admin-user-id-456",
+      "username": "admin",
+      "email": "admin@forest.com",
+      "firstName": "Admin",
+      "lastName": "User",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "admin",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-geo-platform",
+        "offline_access",
+        "uma_authorization",
+        "SYSTEM_ADMIN"
+      ],
+      "clientRoles": {
+        "realm-management": [
+          "realm-admin"
+        ]
+      }
+    }
+  ]
 }
