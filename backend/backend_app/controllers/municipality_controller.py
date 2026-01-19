@@ -8,7 +8,6 @@ from backend_app.security.http.security_dependencies import get_current_principa
 from backend_app.security.bundles.security.domain.principal import Principal
 
 router = APIRouter(prefix="/municipality", tags=["municipality"])
-authz = security_service
 
 
 @router.get("/lookup")
@@ -17,6 +16,11 @@ def find_municipality(
     municipality_index: Dict[str, Any] = Depends(get_municipality_index),
     principal: Principal = Depends(get_current_principal),  # 🔐 authentication
 ):
-    authz.assert_permission(principal, "ndvi:read")  # 🔐 authorization
+    """
+    Find municipality by name.
+    
+    Requires: regions:read permission (All authenticated users)
+    """
+    security_service.assert_permission(principal, "regions:read")  # 🔐 authorization
 
     return get_municipality_details(name, municipality_index)

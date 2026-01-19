@@ -21,28 +21,36 @@ export const hasAllRoles = (user: User | null, roles: string[]): boolean => {
  * Check if user has admin role
  */
 export const isAdmin = (user: User | null): boolean => {
-  return hasAnyRole(user, ['ADMIN', 'admin']);
+  return hasAnyRole(user, ['ADMIN', 'admin', 'administrator', 'Administrator']);
 };
 
 /**
  * Check if user has forest analyst role
  */
 export const isForestAnalyst = (user: User | null): boolean => {
-  return hasAnyRole(user, ['FOREST_ANALYST', 'forest-analyst', 'Forest analyzer']);
+  return hasAnyRole(user, [
+    'FOREST_ANALYST', 
+    'forest-analyst',   // With dash
+    'forest_analyst',   // With underscore (YOUR KEYCLOAK ROLE)
+    'Forest analyzer',  // Typo version
+    'forest analyst',   // Lowercase with space
+    'Forest Analyst',   // Title case
+    'forestanalyst'     // No space
+  ]);
 };
 
 /**
  * Check if user has data manager role
  */
 export const isDataManager = (user: User | null): boolean => {
-  return hasAnyRole(user, ['DATA_MANAGER', 'data-manager', 'Data Manager']);
+  return hasAnyRole(user, ['DATA_MANAGER', 'data-manager', 'Data Manager', 'data manager']);
 };
 
 /**
  * Check if user has viewer role
  */
 export const isViewer = (user: User | null): boolean => {
-  return hasAnyRole(user, ['VIEWER', 'viewer']);
+  return hasAnyRole(user, ['VIEWER', 'viewer', 'Viewer']);
 };
 
 /**
