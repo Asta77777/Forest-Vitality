@@ -23,7 +23,7 @@ tasks:
         Write-Host '==================================================='
         Write-Host ''
         Write-Host '  Frontend:        http://localhost:5173        (User: testuser, Pass: test123)'
-        Write-Host '  Backend API:     http://localhost:8000/docs   (run "task get-token" in terminal)'
+        Write-Host '  Backend API:     http://localhost:8000/docs   (run <task get-token> in terminal: Session Token for testuser)'
         Write-Host '  Keycloak:        http://localhost:8080        (User: admin, Pass: admin)'
         Write-Host '  OpenSearch:      http://localhost:9200        (DBeaver to visualize)'
         Write-Host '  MinIO Console:   http://localhost:9001        (User: admin, Pass: admin123)'

@@ -111,7 +111,8 @@ def process_single_band(
     url: str, 
     token: str, 
     hive_path: str, 
-    s3_client
+    s3_client,
+    progress_callback=None
 ) -> Tuple[str, str]:
     """
     Downloads individual band from URL, converts to GeoTIFF in-memory, uploads to MinIO.
@@ -122,6 +123,7 @@ def process_single_band(
         token: Bearer token for authentication
         hive_path: Target Hive-partitioned path in MinIO
         s3_client: Configured S3 client
+        progress_callback: Optional function(bytes_downloaded) to report progress
         
     Returns:
         Tuple of (band_name, s3_path) on success, (band_name, None) on failure
@@ -134,9 +136,20 @@ def process_single_band(
         response = requests.get(url, headers=headers, stream=True, timeout=300)
         response.raise_for_status()
         
-        # Read entire response into memory
-        content = response.content
-        print(f"[INFO] {band_name}: Downloaded {len(content) / (1024*1024):.1f} MB")
+        # Read response content in chunks to track progress
+        content_chunks = []
+        total_size = 0
+        
+        for chunk in response.iter_content(chunk_size=8192):
+            if chunk:
+                content_chunks.append(chunk)
+                chunk_size = len(chunk)
+                total_size += chunk_size
+                if progress_callback:
+                    progress_callback(chunk_size)
+                    
+        content = b"".join(content_chunks)
+        print(f"[INFO] {band_name}: Downloaded {total_size / (1024*1024):.1f} MB")
         
         # Open with rasterio from memory
         with MemoryFile(content) as src_memfile:
@@ -175,7 +188,7 @@ def process_single_band(
         return (band_name, None)
 
 
-def process_scene_bands(band_urls: dict, token: str, scene_id: str) -> dict:
+def process_scene_bands(band_urls: dict, token: str, scene_id: str, progress_callback=None) -> dict:
     """
     Parallel processing of bands with smart caching (idempotent).
     
@@ -236,7 +249,8 @@ def process_scene_bands(band_urls: dict, token: str, scene_id: str) -> dict:
                 url, 
                 token, 
                 hive_path, 
-                s3_client
+                s3_client,
+                progress_callback
             ): band
             for band, (url, hive_path) in bands_to_download.items()
         }
