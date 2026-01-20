@@ -43,7 +43,14 @@ export const isForestAnalyst = (user: User | null): boolean => {
  * Check if user has data manager role
  */
 export const isDataManager = (user: User | null): boolean => {
-  return hasAnyRole(user, ['DATA_MANAGER', 'data-manager', 'Data Manager', 'data manager']);
+  return hasAnyRole(user, [
+    'DATA_MANAGER', 
+    'data-manager',     // With dash
+    'data_manager',     // With underscore (YOUR KEYCLOAK ROLE)
+    'Data Manager',     // Title case with space
+    'data manager',     // Lowercase with space
+    'datamanager'       // No space
+  ]);
 };
 
 /**

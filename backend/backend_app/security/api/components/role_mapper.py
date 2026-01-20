@@ -19,6 +19,7 @@ KEYCLOAK_ROLE_MAPPING = {
     # Forest Analyst variants
     "forest analyst": "FOREST_ANALYST",
     "forest-analyst": "FOREST_ANALYST",
+    "forest_analyst": "FOREST_ANALYST",  # With underscore (Keycloak default)
     "FOREST_ANALYST": "FOREST_ANALYST",
     "Forest Analyst": "FOREST_ANALYST",
     "Forest analyzer": "FOREST_ANALYST",  # User's typo in role mapping
@@ -26,6 +27,7 @@ KEYCLOAK_ROLE_MAPPING = {
     # Data Manager variants
     "data manager": "DATA_MANAGER",
     "data-manager": "DATA_MANAGER",
+    "data_manager": "DATA_MANAGER",  # With underscore (Keycloak default)
     "DATA_MANAGER": "DATA_MANAGER",
     "Data Manager": "DATA_MANAGER",
     

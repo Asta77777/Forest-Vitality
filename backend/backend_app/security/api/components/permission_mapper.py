@@ -20,6 +20,7 @@ ROLE_PERMISSION_MAP = {
         "indices:calculate",
         "reports:generate",
         "logs:create",  # Can save their own analysis logs
+        "logs:read",    # Can read logs
     },
     "DATA_MANAGER": {
         # Manage satellite data
@@ -31,6 +32,7 @@ ROLE_PERMISSION_MAP = {
         "analysis:read",  # Limited analysis capabilities
         "regions:read",
         "logs:create",
+        "logs:read",
     },
     "VIEWER": {
         # Read-only access
@@ -38,6 +40,7 @@ ROLE_PERMISSION_MAP = {
         "regions:read",
         "scenes:read",
         "reports:view",
+        "logs:read",
     },
 }
 
