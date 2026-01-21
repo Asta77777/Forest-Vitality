@@ -2,6 +2,8 @@
 import { useState, useRef, useEffect } from 'react';
 import type { FormEvent } from 'react';
 import { useAiInsights, useRegions, useAnalysis } from '../hooks';
+import { useAuth } from '../hooks';
+import { canAnalyze } from '../utils/roleUtils';
 import { AiChatPanel } from '../components/ai/AiChatPanel';
 import { InsightCard } from '../components/ai/InsightCard';
 import './AiInsightsPage.css';
@@ -10,9 +12,13 @@ const AiInsightsPage = () => {
     const { messages, insights, isLoading, askQuestion, clearHistory } = useAiInsights();
     const { regions, selectedRegion, selectRegion } = useRegions();
     const { results } = useAnalysis();
+    const { user } = useAuth();
 
     const [question, setQuestion] = useState('');
     const messagesEndRef = useRef<HTMLDivElement>(null);
+
+    // Check if user can use AI insights
+    const userCanAnalyze = canAnalyze(user);
 
     const regionResults = selectedRegion
         ? results.filter((r) => r.regionId === selectedRegion.id)
@@ -41,7 +47,17 @@ const AiInsightsPage = () => {
         'Was bedeuten die NDVI-Werte?',
         'Welche Bereiche brauchen Aufmerksamkeit?',
     ];
-
+    // If user cannot analyze, show message
+    if (!userCanAnalyze) {
+        return (
+            <div className="insights-page">
+                <div className="alert alert-info" style={{ margin: '2rem', maxWidth: '600px' }}>
+                    <span>🔒</span>
+                    <p>Sie haben keine Berechtigung, KI Insights zu verwenden. Kontaktieren Sie einen Administrator.</p>
+                </div>
+            </div>
+        );
+    }
     return (
         <div className="insights-page">
             <div className="insights-sidebar">

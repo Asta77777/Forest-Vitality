@@ -2,7 +2,7 @@
 import { KeycloakService } from "../domain/service/KeycloakService";
 import { AuthResult } from "../domain/model/AuthResult";
 import { SecurityConfig } from "../SecurityConfig";
-import type { User, AuthState, UserRole } from "../../types/user";
+import type { User, AuthState } from "../../types/user";
 
 export class SecurityService {
   private readonly keycloakService = new KeycloakService();
@@ -65,13 +65,17 @@ export class SecurityService {
   // === PRIVATE HELPERS ===
   private mapUserFromToken(token: string): User {
     const payload = JSON.parse(atob(token.split(".")[1] || ""));
-    const primaryRole = (payload.realm_access?.roles?.[0] ?? "USER") as UserRole;
+    
+    // Extract all roles from Keycloak token
+    const realmRoles = payload.realm_access?.roles || [];
+    const clientRoles = payload.resource_access?.['forest-vitality']?.roles || [];
+    const allRoles = [...realmRoles, ...clientRoles];
 
     return {
       id: payload.sub,
       email: payload.email,
       name: payload.name ?? payload.preferred_username ?? payload.email,
-      role: primaryRole,
+      roles: allRoles,
       createdAt: new Date().toISOString(),
       lastLoginAt: undefined,
     };
