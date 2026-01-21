@@ -21,7 +21,7 @@ from backend_app.utils.spatial import get_intersecting_mgrs_tiles
 
 
 # Required bands for vegetation analysis
-REQUIRED_BANDS = ["B02", "B03", "B04", "B08", "B11"]
+REQUIRED_BANDS = ["B02", "B03", "B04", "B8A", "B11"]
 
 
 def ingest_by_tiles(
