@@ -57,16 +57,13 @@ class CopernicusAPIClient:
             "limit": 20
         }
 
-        # Debug print to verify the payload actually sent
-        print("Payload sent:", payload)
-        print("URL used:", SEARCH_URL)
-
         response = requests.post(SEARCH_URL, json=payload, headers=headers)
-        print("STATUS:", response.status_code)
-        print("RAW RESPONSE:", response.text)
-
+        
         if response.status_code != 200:
-            print("SEARCH ERROR:", response.text)
+            print(f"[ERROR] Copernicus API search failed: {response.status_code}")
             return None
-
-        return response.json()
+        
+        result = response.json()
+        scene_count = len(result.get('features', []))
+        print(f"[INFO] 🛰️  Copernicus API returned {scene_count} scenes")
+        return result

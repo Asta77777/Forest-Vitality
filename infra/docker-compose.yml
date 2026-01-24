@@ -88,6 +88,28 @@ services:
     networks:
       - forest-net
 
+  # ============================
+  # TiTiler (Tile Server)
+  # ============================
+  titiler:
+    image: ghcr.io/developmentseed/titiler:latest
+    container_name: titiler
+    ports:
+      - "8082:8000"
+    environment:
+      # S3-style endpoint configuration for MinIO
+      AWS_S3_ENDPOINT: http://minio:9000
+      AWS_ACCESS_KEY_ID: admin
+      AWS_SECRET_ACCESS_KEY: admin123
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_VIRTUAL_HOSTING: "false"
+      # Ensure TiTiler binds to correct port
+      PORT: "8000"
+    depends_on:
+      - minio
+    networks:
+      - forest-net
+
 networks:
   forest-net:
     driver: bridge
