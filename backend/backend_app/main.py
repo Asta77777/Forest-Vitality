@@ -1,6 +1,10 @@
 from fastapi import FastAPI
-from fastapi import Request
-from fastapi.responses import JSONResponse
+from fastapi import Request, Body
+from fastapi.responses import JSONResponse, HTMLResponse
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+import httpx
+from pathlib import Path
 
 from backend_app.controllers.ingest_controller import router as ingest_router
 from backend_app.controllers.save_log_controller import router as save_log_router
@@ -17,6 +21,20 @@ from backend_app.security.bundles.security.domain.exceptions import (
 
 app = FastAPI()
 
+# Pydantic model for token generation request
+class TokenRequest(BaseModel):
+    username: str
+    password: str
+
+# Configure CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:8000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 # Attach routers
 app.include_router(ingest_router)
 app.include_router(save_log_router)
@@ -29,6 +47,48 @@ app.include_router(analysis_router)
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/token-generator", response_class=HTMLResponse)
+async def token_generator():
+    """Serve the token generator HTML page"""
+    try:
+        html_path = Path(__file__).parent.parent / "token_generator.html"
+        if html_path.exists():
+            return html_path.read_text(encoding='utf-8')
+        return f"<h1>Token generator not found</h1><p>Looking for: {html_path}</p>"
+    except Exception as e:
+        return f"<h1>Error loading token generator</h1><p>{str(e)}</p>"
+
+
+@app.post("/api/generate-token")
+async def generate_token(request: TokenRequest):
+    """Proxy endpoint to generate Keycloak tokens"""
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                "http://localhost:8080/realms/geo-platform/protocol/openid-connect/token",
+                data={
+                    "grant_type": "password",
+                    "client_id": "geo-platform-backend",
+                    "username": request.username,
+                    "password": request.password,
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            
+            if response.status_code != 200:
+                return JSONResponse(
+                    status_code=response.status_code,
+                    content={"error": "Authentication failed"},
+                )
+            
+            return response.json()
+    except Exception as e:
+        return JSONResponse(
+            status_code=500,
+            content={"error": str(e)},
+        )
 
 
 @app.get("/os-health")

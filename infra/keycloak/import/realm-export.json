@@ -1,7 +1,6 @@
 {
   "id": "8b801933-68c1-4d0a-bf99-cd932435bea1",
   "realm": "geo-platform",
-  "loginTheme": "forest-vitality",
   "notBefore": 0,
   "defaultSignatureAlgorithm": "RS256",
   "revokeRefreshToken": false,
@@ -48,6 +47,33 @@
   "roles": {
     "realm": [
       {
+        "id": "f1b673d8-5395-4763-994d-5f96eeaa8386",
+        "name": "forest_analyst",
+        "description": "View forest health, run analysis, export reports",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "8b801933-68c1-4d0a-bf99-cd932435bea1",
+        "attributes": {}
+      },
+      {
+        "id": "7fc408fb-b413-41ab-bed3-48a322011c74",
+        "name": "data_manager",
+        "description": "Ingest satellite data, manage metadata",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "8b801933-68c1-4d0a-bf99-cd932435bea1",
+        "attributes": {}
+      },
+      {
+        "id": "9209523c-c763-4060-8821-580e31f64681",
+        "name": "viewer",
+        "description": "Read-only access to maps and dashboards",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "8b801933-68c1-4d0a-bf99-cd932435bea1",
+        "attributes": {}
+      },
+      {
         "id": "role-viewer-id",
         "name": "VIEWER",
         "description": "Standard viewer role",
@@ -78,6 +104,15 @@
         "id": "25cfcab2-4dfd-4308-87ab-73896583813d",
         "name": "uma_authorization",
         "description": "${role_uma_authorization}",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "8b801933-68c1-4d0a-bf99-cd932435bea1",
+        "attributes": {}
+      },
+      {
+        "id": "cf0536bf-f8fb-4e1c-a85d-e0a1cf153023",
+        "name": "administrator",
+        "description": "Full system access - manage users, data, analysis",
         "composite": false,
         "clientRole": false,
         "containerId": "8b801933-68c1-4d0a-bf99-cd932435bea1",
@@ -178,8 +213,8 @@
           "composites": {
             "client": {
               "realm-management": [
-                "view-authorization",
                 "manage-users",
+                "view-authorization",
                 "manage-identity-providers",
                 "query-realms",
                 "manage-authorization",
@@ -187,10 +222,10 @@
                 "view-realm",
                 "manage-events",
                 "create-client",
-                "view-clients",
                 "query-users",
-                "view-users",
+                "view-clients",
                 "query-groups",
+                "view-users",
                 "view-identity-providers",
                 "view-events",
                 "manage-clients",
@@ -622,7 +657,9 @@
       "publicClient": true,
       "frontchannelLogout": false,
       "protocol": "openid-connect",
-      "attributes": {},
+      "attributes": {
+        "post.logout.redirect.uris": "+"
+      },
       "authenticationFlowBindingOverrides": {},
       "fullScopeAllowed": false,
       "nodeReRegistrationTimeout": 0,
@@ -660,7 +697,9 @@
       "publicClient": false,
       "frontchannelLogout": false,
       "protocol": "openid-connect",
-      "attributes": {},
+      "attributes": {
+        "post.logout.redirect.uris": "+"
+      },
       "authenticationFlowBindingOverrides": {},
       "fullScopeAllowed": false,
       "nodeReRegistrationTimeout": 0,
@@ -708,6 +747,7 @@
       "protocol": "openid-connect",
       "attributes": {
         "oidc.ciba.grant.enabled": "false",
+        "post.logout.redirect.uris": "+",
         "oauth2.device.authorization.grant.enabled": "false",
         "backchannel.logout.session.required": "true",
         "backchannel.logout.revoke.offline.tokens": "false"
@@ -749,7 +789,9 @@
       "publicClient": false,
       "frontchannelLogout": false,
       "protocol": "openid-connect",
-      "attributes": {},
+      "attributes": {
+        "post.logout.redirect.uris": "+"
+      },
       "authenticationFlowBindingOverrides": {},
       "fullScopeAllowed": false,
       "nodeReRegistrationTimeout": 0,
@@ -887,6 +929,7 @@
           "config": {
             "introspection.token.claim": "true",
             "multivalued": "true",
+            "userinfo.token.claim": "true",
             "user.attribute": "foo",
             "id.token.claim": "true",
             "access.token.claim": "true",
@@ -1365,7 +1408,8 @@
           "config": {
             "id.token.claim": "true",
             "introspection.token.claim": "true",
-            "access.token.claim": "true"
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
           }
         }
       ]
@@ -1396,6 +1440,7 @@
     "strictTransportSecurity": "max-age=31536000; includeSubDomains"
   },
   "smtpServer": {},
+  "loginTheme": "forest-vitality",
   "eventsEnabled": false,
   "eventsListeners": [
     "jboss-logging"
@@ -1435,14 +1480,14 @@
         "subComponents": {},
         "config": {
           "allowed-protocol-mapper-types": [
-            "oidc-usermodel-attribute-mapper",
             "oidc-usermodel-property-mapper",
+            "oidc-full-name-mapper",
+            "oidc-usermodel-attribute-mapper",
+            "saml-user-attribute-mapper",
             "oidc-sha256-pairwise-sub-mapper",
             "oidc-address-mapper",
-            "saml-role-list-mapper",
-            "saml-user-attribute-mapper",
             "saml-user-property-mapper",
-            "oidc-full-name-mapper"
+            "saml-role-list-mapper"
           ]
         }
       },
@@ -1486,14 +1531,14 @@
         "subComponents": {},
         "config": {
           "allowed-protocol-mapper-types": [
-            "saml-user-property-mapper",
-            "oidc-usermodel-attribute-mapper",
-            "oidc-sha256-pairwise-sub-mapper",
-            "saml-role-list-mapper",
             "oidc-address-mapper",
             "saml-user-attribute-mapper",
-            "oidc-full-name-mapper",
-            "oidc-usermodel-property-mapper"
+            "oidc-usermodel-property-mapper",
+            "oidc-usermodel-attribute-mapper",
+            "saml-user-property-mapper",
+            "saml-role-list-mapper",
+            "oidc-sha256-pairwise-sub-mapper",
+            "oidc-full-name-mapper"
           ]
         }
       },
@@ -2218,8 +2263,12 @@
     "cibaExpiresIn": "120",
     "cibaAuthRequestedUserHint": "login_hint",
     "oauth2DeviceCodeLifespan": "600",
+    "clientOfflineSessionMaxLifespan": "0",
     "oauth2DevicePollingInterval": "5",
+    "clientSessionIdleTimeout": "0",
     "parRequestUriLifespan": "60",
+    "clientSessionMaxLifespan": "0",
+    "clientOfflineSessionIdleTimeout": "0",
     "cibaInterval": "5",
     "realmReusableOtpCode": "false"
   },

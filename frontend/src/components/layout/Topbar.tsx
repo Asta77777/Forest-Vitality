@@ -1,6 +1,7 @@
 // Topbar Component - Top navigation bar
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks';
+import { getPrimaryRole } from '../../utils/roleUtils';
 import './Topbar.css';
 
 // Page title mapping
@@ -17,6 +18,7 @@ export const Topbar = () => {
   const { user, logout } = useAuth();
 
   const pageTitle = PAGE_TITLES[location.pathname] || 'Dashboard';
+  const userRole = getPrimaryRole(user);
 
   const handleLogout = () => {
     logout();
@@ -41,7 +43,9 @@ export const Topbar = () => {
           </div>
           <div className="user-info">
             <span className="user-name">{user?.name || 'User'}</span>
-            <span className="user-email">{user?.email || ''}</span>
+            <span className="user-role" style={{ fontSize: '0.75rem', color: '#10b981' }}>
+              {userRole}
+            </span>
           </div>
           <button
             className="logout-btn"

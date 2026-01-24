@@ -4,15 +4,17 @@ export interface User {
     id: string;
     email: string;
     name: string;
-    role: UserRole;
+    roles: string[]; // Array of roles from Keycloak
     createdAt: string;
     lastLoginAt?: string;
 }
 
 // User Role constants
 export const UserRole = {
-    USER: 'USER',
     ADMIN: 'ADMIN',
+    FOREST_ANALYST: 'FOREST_ANALYST',
+    DATA_MANAGER: 'DATA_MANAGER',
+    VIEWER: 'VIEWER',
 } as const;
 
 export type UserRole = typeof UserRole[keyof typeof UserRole];

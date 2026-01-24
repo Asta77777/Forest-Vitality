@@ -1,6 +1,8 @@
 // Split Comparison Page Component
 import { useState } from 'react';
 import { useRegions, useAnalysis } from '../hooks';
+import { useAuth } from '../hooks';
+import { canAnalyze } from '../utils/roleUtils';
 import { MapView } from '../components/map/MapView';
 import { IndexLegend } from '../components/map/IndexLegend';
 import { INDEX_INFO } from '../types/vitality';
@@ -10,9 +12,13 @@ import './SplitComparisonPage.css';
 const SplitComparisonPage = () => {
     const { regions, selectedRegion, selectRegion } = useRegions();
     const { results } = useAnalysis();
+    const { user } = useAuth();
 
     const [leftResult, setLeftResult] = useState<AnalysisResult | null>(null);
     const [rightResult, setRightResult] = useState<AnalysisResult | null>(null);
+
+    // Check if user can view comparisons
+    const userCanAnalyze = canAnalyze(user);
 
     const regionResults = selectedRegion
         ? results.filter((r) => r.regionId === selectedRegion.id)
@@ -29,6 +35,18 @@ const SplitComparisonPage = () => {
     const getResultLabel = (result: AnalysisResult) => {
         return `${result.indexType} - ${formatDate(result.startDate)}`;
     };
+
+    // If user cannot analyze, show message
+    if (!userCanAnalyze) {
+        return (
+            <div className="comparison-page">
+                <div className="alert alert-info" style={{ margin: '2rem', maxWidth: '600px' }}>
+                    <span>🔒</span>
+                    <p>Sie haben keine Berechtigung, Vergleiche anzuzeigen. Kontaktieren Sie einen Administrator.</p>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="comparison-page">
