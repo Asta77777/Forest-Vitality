@@ -7,7 +7,11 @@ Handles ingestion of Sentinel-2 scenes from Copernicus API with support for:
 - Smart caching to avoid re-downloading existing data
 """
 
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Generator, Any
+import threading
+import queue
+import json
+import time
 
 from backend_app.services.copernicus_api import CopernicusAPIClient
 from backend_app.services.conversion_service import convert_raw_to_scene_metadata
@@ -17,7 +21,7 @@ from backend_app.utils.spatial import get_intersecting_mgrs_tiles
 
 
 # Required bands for vegetation analysis
-REQUIRED_BANDS = ["B02", "B03", "B04", "B08", "B11"]
+REQUIRED_BANDS = ["B02", "B03", "B04", "B8A", "B11"]
 
 
 def ingest_by_tiles(
@@ -53,7 +57,7 @@ def ingest_by_tiles(
     # Auto-calculate MGRS tiles from bbox if not provided
     if mgrs_tiles is None:
         mgrs_tiles = get_intersecting_mgrs_tiles(bbox)
-        print(f"[INFO] BBox spans {len(mgrs_tiles)} MGRS tiles: {mgrs_tiles}")
+        print(f"[INFO] 🌍 BBox covers tiles: {', '.join(mgrs_tiles)}")
     
     results = {
         "tiles_processed": [],
@@ -68,9 +72,7 @@ def ingest_by_tiles(
     
     # Process each tile independently
     for tile_id in mgrs_tiles:
-        print(f"\n{'='*60}")
-        print(f"[INFO] Processing MGRS tile: {tile_id}")
-        print(f"{'='*60}")
+        print(f"\n[INFO] 🏗️  Starting MGRS tile: {tile_id}")
         
         try:
             tile_result = _ingest_tile(
@@ -96,14 +98,11 @@ def ingest_by_tiles(
             print(f"[ERROR] {error_msg}")
     
     # Summary
-    print(f"\n{'='*60}")
-    print(f"[SUMMARY] Ingestion complete:")
-    print(f"  - Tiles processed: {len(results['tiles_processed'])}")
-    print(f"  - Tiles skipped (no scenes): {len(results['tiles_skipped'])}")
-    print(f"  - Total scenes ingested: {results['total_scenes']}")
+    print(f"\n[SUMMARY] ✅ Ingestion complete: {results['total_scenes']} scenes processed across {len(results['tiles_processed'])} tiles.")
     if results["errors"]:
-        print(f"  - Errors: {len(results['errors'])}")
-    print(f"{'='*60}\n")
+        print(f"          ⚠️  Errors: {len(results['errors'])}")
+    if results["tiles_skipped"]:
+        print(f"          ⏭️  Skipped tiles (no scenes): {', '.join(results['tiles_skipped'])}")
     
     return results
 
@@ -153,7 +152,7 @@ def _ingest_tile(
             if not hasattr(scene, "product_id") or not scene.product_id:
                 raise ValueError("Missing product_id in SceneMetadata")
             
-            print(f"[INFO] Processing scene: {scene.id} (Tile: {scene.tile_id})")
+            print(f"  [INFO] 🔎 Processing scene: {scene.id}")
             
             # Store scene metadata
             repository.store_scene(scene)
@@ -174,8 +173,9 @@ def _ingest_tile(
             
             # Save band paths to repository
             for band, path in band_paths.items():
-                repository.update_band_local_path(scene.id, band, path)
-                print(f"[OK] Saved {band} → {path}")
+                repository.update_band_s3_path(scene.id, band, path)
+            
+            print(f"  [SUCCESS] ✅ Processed {scene.id} ({len(band_paths)} bands stored)")
             
             result["scenes"].append(scene.id)
             
@@ -212,3 +212,167 @@ def ingest_scenes(
         "ingested": result["scenes_ingested"],
         "count": result["total_scenes"]
     }
+
+
+def ingest_scenes_stream(
+    bbox: Tuple[float, float, float, float],
+    from_date: str,
+    to_date: str
+) -> Generator[str, None, None]:
+    """
+    Streaming ingestion endpoint with real-time progress updates via SSE.
+    
+    Yields Server-Sent Events (SSE) formatted messages with progress details:
+    - start: Initial info with total tiles
+    - tile_start: When processing a tile begins
+    - scene_start: When processing a scene begins
+    - download_progress: Bytes downloaded (emitted frequently)
+    - scene_complete: When a scene finishes
+    - tile_complete: When a tile finishes
+    - complete: Final summary with all stats
+    - error: Any errors encountered
+    
+    Args:
+        bbox: Bounding box as (min_lon, min_lat, max_lon, max_lat)
+        from_date: Start date in YYYY-MM-DD format
+        to_date: End date in YYYY-MM-DD format
+        
+    Yields:
+        SSE-formatted strings: "data: {...json...}\\n\\n"
+    """
+    event_queue: queue.Queue = queue.Queue()
+    
+    def emit(event_type: str, **data):
+        """Put an event into the queue."""
+        event_queue.put({
+            "type": event_type,
+            "timestamp": time.time(),
+            **data
+        })
+    
+    def run_ingestion():
+        """Background thread that performs ingestion and emits events."""
+        try:
+            # Get MGRS tiles
+            mgrs_tiles = get_intersecting_mgrs_tiles(bbox)
+            emit("start", total_tiles=len(mgrs_tiles), tiles=mgrs_tiles)
+            
+            client = CopernicusAPIClient()
+            repository = SceneRepository()
+            
+            total_bytes = 0
+            total_scenes = 0
+            scenes_ingested = []
+            errors = []
+            
+            for tile_idx, tile_id in enumerate(mgrs_tiles):
+                emit("tile_start", tile_id=tile_id, tile_index=tile_idx + 1, total_tiles=len(mgrs_tiles))
+                
+                try:
+                    # Search for scenes
+                    raw = client.search_scenes(bbox, from_date, to_date)
+                    
+                    if not raw or "features" not in raw:
+                        emit("tile_complete", tile_id=tile_id, scenes_processed=0)
+                        continue
+                    
+                    token = client.token
+                    scenes_in_tile = 0
+                    
+                    for feature in raw["features"]:
+                        try:
+                            scene = convert_raw_to_scene_metadata(feature)
+                            
+                            if scene.tile_id != tile_id:
+                                continue
+                            
+                            if not hasattr(scene, "product_id") or not scene.product_id:
+                                continue
+                            
+                            emit("scene_start", scene_id=scene.id, tile_id=tile_id)
+                            
+                            # Store scene metadata
+                            repository.store_scene(scene)
+                            
+                            # Extract required bands
+                            band_urls = {
+                                band.name: band.href
+                                for band in scene.bands
+                                if band.name in REQUIRED_BANDS
+                            }
+                            
+                            scene_bytes = 0
+                            
+                            def progress_callback(chunk_bytes: int):
+                                nonlocal total_bytes, scene_bytes
+                                total_bytes += chunk_bytes
+                                scene_bytes += chunk_bytes
+                                # Emit progress every ~100KB to avoid flooding
+                                if scene_bytes % 102400 < 8192:
+                                    emit("download_progress", 
+                                         scene_id=scene.id,
+                                         scene_bytes=scene_bytes,
+                                         total_bytes=total_bytes)
+                            
+                            # Process bands with progress tracking
+                            band_paths = process_scene_bands(
+                                band_urls=band_urls,
+                                token=token,
+                                scene_id=scene.id,
+                                progress_callback=progress_callback
+                            )
+                            
+                            # Save band paths
+                            for band, path in band_paths.items():
+                                repository.update_band_s3_path(scene.id, band, path)
+                            
+                            scenes_ingested.append(scene.id)
+                            scenes_in_tile += 1
+                            total_scenes += 1
+                            
+                            emit("scene_complete", 
+                                 scene_id=scene.id,
+                                 bands_stored=len(band_paths),
+                                 scene_bytes=scene_bytes,
+                                 total_bytes=total_bytes,
+                                 total_scenes=total_scenes)
+                            
+                        except Exception as e:
+                            error_msg = f"Scene error: {str(e)}"
+                            errors.append(error_msg)
+                            emit("error", message=error_msg, scene_id=getattr(scene, 'id', 'unknown'))
+                    
+                    emit("tile_complete", tile_id=tile_id, scenes_processed=scenes_in_tile)
+                    
+                except Exception as e:
+                    error_msg = f"Tile {tile_id} error: {str(e)}"
+                    errors.append(error_msg)
+                    emit("error", message=error_msg, tile_id=tile_id)
+            
+            # Final summary
+            emit("complete",
+                 total_scenes=total_scenes,
+                 total_bytes=total_bytes,
+                 total_mb=round(total_bytes / (1024 * 1024), 2),
+                 scenes_ingested=scenes_ingested,
+                 errors=errors)
+            
+        except Exception as e:
+            emit("error", message=f"Fatal error: {str(e)}")
+        finally:
+            emit("done")  # Signal to stop iteration
+    
+    # Start background thread
+    thread = threading.Thread(target=run_ingestion, daemon=True)
+    thread.start()
+    
+    # Yield events as SSE format
+    while True:
+        try:
+            event = event_queue.get(timeout=300)  # 5 min timeout
+            if event.get("type") == "done":
+                break
+            yield f"data: {json.dumps(event)}\n\n"
+        except queue.Empty:
+            # Timeout - send keepalive
+            yield f"data: {json.dumps({'type': 'keepalive'})}\n\n"

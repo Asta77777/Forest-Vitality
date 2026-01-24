@@ -2252,5 +2252,92 @@
   },
   "clientPolicies": {
     "policies": []
-  }
+  },
+  "users": [
+    {
+      "id": "user-admin-001",
+      "username": "adminuser",
+      "email": "adminuser@forest.com",
+      "firstName": "Admin",
+      "lastName": "User",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "admin123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-geo-platform",
+        "administrator"
+      ],
+      "clientRoles": {
+        "realm-management": [
+          "realm-admin"
+        ]
+      }
+    },
+    {
+      "id": "user-analyst-002",
+      "username": "forestanalyzer",
+      "email": "forestanalyzer@forest.com",
+      "firstName": "Forest",
+      "lastName": "Analyzer",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "forest123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-geo-platform",
+        "forest_analyst"
+      ]
+    },
+    {
+      "id": "user-data-003",
+      "username": "datauser",
+      "email": "datauser@forest.com",
+      "firstName": "Data",
+      "lastName": "Manager",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "data123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-geo-platform",
+        "data_manager"
+      ]
+    },
+    {
+      "id": "user-viewer-004",
+      "username": "viewuser",
+      "email": "viewuser@forest.com",
+      "firstName": "View",
+      "lastName": "User",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "view123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-geo-platform",
+        "viewer"
+      ]
+    }
+  ]
 }
