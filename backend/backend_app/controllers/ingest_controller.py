@@ -51,20 +51,6 @@ def ingest_stream(
     - `tile_complete`: When a tile finishes
     - `complete`: Final summary with total bytes, scenes, and timing
     - `error`: Any errors encountered
-    
-    **Example Usage (JavaScript):**
-    ```javascript
-    const eventSource = new EventSource('/ingest/stream?bbox=8.6&bbox=49.85&bbox=8.7&bbox=49.9&from_date=2025-06-05&to_date=2025-06-10');
-    eventSource.onmessage = (event) => {
-        const data = JSON.parse(event.data);
-        console.log(data.type, data);
-    };
-    ```
-    
-    **Example Usage (curl):**
-    ```bash
-    curl -N "http://localhost:8000/ingest/stream?bbox=8.6&bbox=49.85&bbox=8.7&bbox=49.9&from_date=2025-06-05&to_date=2025-06-10"
-    ```
     """
     from backend_app.security.http.security_dependencies import security_service
     security_service.assert_permission(principal, "data:ingest")  # 🔐 authorization
