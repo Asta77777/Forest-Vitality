@@ -61,6 +61,16 @@ class SceneRepository:
         }
         self.client.update(index=SCENE_INDEX, id=scene_id, body={"script": script})
 
+    def update_scene_cog_path(self, scene_id: str, cog_path: str):
+        """Update the multi-band COG S3 path for a scene."""
+        self.client.update(
+            index=SCENE_INDEX,
+            id=scene_id,
+            body={
+                "doc": {"scene_cog_path": cog_path}
+            }
+        )
+
     def get_scene(self, scene_id: str) -> Optional[Dict[str, Any]]:
         """Retrieve a scene by its ID."""
         try:

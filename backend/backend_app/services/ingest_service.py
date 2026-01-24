@@ -164,18 +164,21 @@ def _ingest_tile(
                 if band.name in REQUIRED_BANDS
             }
             
-            # Process bands with smart caching
-            band_paths = process_scene_bands(
+            # Process bands into multi-band COG
+            cog_result = process_scene_bands(
                 band_urls=band_urls,
                 token=token,
                 scene_id=scene.id
             )
             
-            # Save band paths to repository
-            for band, path in band_paths.items():
-                repository.update_band_s3_path(scene.id, band, path)
-            
-            print(f"  [SUCCESS] ✅ Processed {scene.id} ({len(band_paths)} bands stored)")
+            # Save scene COG path to repository
+            if cog_result.get("scene_path"):
+                repository.update_scene_cog_path(scene.id, cog_result["scene_path"])
+                status = "cached" if cog_result.get("cached") else "downloaded"
+                print(f"  [SUCCESS] ✅ Processed {scene.id} ({status})")
+            else:
+                print(f"  [WARN] ⚠️ No scene COG created for {scene.id}: {cog_result.get('error')}")
+                result["errors"].append(f"No COG for {scene.id}")
             
             result["scenes"].append(scene.id)
             
@@ -314,17 +317,17 @@ def ingest_scenes_stream(
                                          scene_bytes=scene_bytes,
                                          total_bytes=total_bytes)
                             
-                            # Process bands with progress tracking
-                            band_paths = process_scene_bands(
+                            # Process bands into multi-band COG
+                            cog_result = process_scene_bands(
                                 band_urls=band_urls,
                                 token=token,
                                 scene_id=scene.id,
                                 progress_callback=progress_callback
                             )
                             
-                            # Save band paths
-                            for band, path in band_paths.items():
-                                repository.update_band_s3_path(scene.id, band, path)
+                            # Save scene COG path
+                            if cog_result.get("scene_path"):
+                                repository.update_scene_cog_path(scene.id, cog_result["scene_path"])
                             
                             scenes_ingested.append(scene.id)
                             scenes_in_tile += 1
@@ -332,7 +335,8 @@ def ingest_scenes_stream(
                             
                             emit("scene_complete", 
                                  scene_id=scene.id,
-                                 bands_stored=len(band_paths),
+                                 scene_path=cog_result.get("scene_path"),
+                                 cached=cog_result.get("cached", False),
                                  scene_bytes=scene_bytes,
                                  total_bytes=total_bytes,
                                  total_scenes=total_scenes)

@@ -3,6 +3,9 @@ Band Fetch Service - Cloud-native Sentinel-2 band processing pipeline.
 
 Downloads JP2 bands from Copernicus, converts to Cloud-Optimized GeoTIFF (COG),
 and uploads to MinIO with Hive-partitioned storage structure.
+
+NEW: Stacks bands into single multi-band COG for TiTiler index calculations.
+Band order: [B02, B03, B04, B8A, B11] for NDVI, NDWI, EVI, NDMI
 """
 
 import os
@@ -10,12 +13,14 @@ import re
 import requests
 import boto3
 import rasterio
+import numpy as np
 from rasterio.io import MemoryFile
+from rasterio.enums import Resampling
 from concurrent.futures import ThreadPoolExecutor
 from botocore.client import Config
 from botocore.exceptions import ClientError
 from dotenv import load_dotenv
-from typing import Dict, Optional, Tuple
+from typing import Dict, Optional, Tuple, List
 
 load_dotenv()
 
@@ -24,6 +29,10 @@ MINIO_ENDPOINT = os.getenv("MINIO_ENDPOINT")
 ACCESS_KEY = os.getenv("MINIO_ACCESS_KEY")
 SECRET_KEY = os.getenv("MINIO_SECRET_KEY")
 BUCKET_NAME = os.getenv("MINIO_BUCKET")
+
+# Band order for multi-band COG (indices 1-5 in TiTiler)
+# B02=Blue, B03=Green, B04=Red, B8A=NIR, B11=SWIR
+BAND_ORDER = ["B02", "B03", "B04", "B8A", "B11"]
 
 
 def get_s3_client():
@@ -37,106 +46,61 @@ def get_s3_client():
     )
 
 
-def generate_hive_path(scene_id: str, band_name: str) -> str:
+def generate_scene_path(scene_id: str) -> str:
     """
-    Generate Hive-partitioned S3 path from scene metadata.
-    
-    Extracts MGRS tile ID and acquisition date from standard Sentinel-2 scene IDs.
-    Falls back to misc/{scene_id}/... for non-standard IDs (fault-tolerant).
+    Generate Hive-partitioned S3 path for multi-band scene COG.
     
     Args:
         scene_id: Sentinel-2 scene identifier
-                  (e.g., "S2B_MSIL2A_20260103T103359_N0511_R108_T32UMA_20260103T123456")
-        band_name: Band name (e.g., "B04", "B08")
-    
-    Returns:
-        Hive-partitioned path: "{TILE}/{YEAR}/{MONTH}/{DAY}/{BAND}.tif"
-        Fallback path: "misc/{scene_id}/{band_name}.tif"
         
-    Example:
-        >>> generate_hive_path("S2B_MSIL2A_20260103T103359_N0511_R108_T32UMA_20260103T123456", "B04")
-        "32UMA/2026/01/03/B04.tif"
+    Returns:
+        Hive-partitioned path: "{TILE}/{YEAR}/{MONTH}/{DAY}/scene.tif"
     """
     try:
-        # Standard Sentinel-2 naming pattern:
-        # S2{A/B}_MSIL{1C/2A}_{YYYYMMDD}T{HHMMSS}_N{XXXX}_R{XXX}_T{MGRS_TILE}_{YYYYMMDD}T{HHMMSS}
-        
-        # Extract date from scene ID (first date after MSIL prefix)
+        # Extract date from scene ID
         date_match = re.search(r'_(\d{4})(\d{2})(\d{2})T\d{6}_', scene_id)
         if not date_match:
             raise ValueError(f"Cannot parse date from scene ID: {scene_id}")
         
         year, month, day = date_match.groups()
         
-        # Extract MGRS tile ID (5 characters after T prefix, e.g., T32UMA)
+        # Extract MGRS tile ID
         tile_match = re.search(r'_T(\d{2}[A-Z]{3})_', scene_id)
         if not tile_match:
             raise ValueError(f"Cannot parse MGRS tile from scene ID: {scene_id}")
         
         tile_id = tile_match.group(1)
         
-        # Build Hive path: {TILE}/{YEAR}/{MONTH}/{DAY}/{BAND}.tif
-        return f"{tile_id}/{year}/{month}/{day}/{band_name}.tif"
+        return f"{tile_id}/{year}/{month}/{day}/scene.tif"
         
     except Exception as e:
-        # Fault-tolerant fallback for non-standard scene IDs
         print(f"[WARN] Non-standard scene ID format, using fallback path: {e}")
-        return f"misc/{scene_id}/{band_name}.tif"
+        return f"misc/{scene_id}/scene.tif"
 
 
-def check_band_exists(s3_client, bucket: str, key: str) -> bool:
-    """
-    Check if an object exists in MinIO using head_object.
-    
-    Args:
-        s3_client: Configured boto3 S3 client
-        bucket: S3 bucket name
-        key: Object key to check
-        
-    Returns:
-        True if object exists, False otherwise
-    """
+def check_scene_exists(s3_client, bucket: str, key: str) -> bool:
+    """Check if scene COG already exists in MinIO."""
     try:
         s3_client.head_object(Bucket=bucket, Key=key)
         return True
     except ClientError as e:
         if e.response["Error"]["Code"] == "404":
             return False
-        # Re-raise for other errors (permissions, etc.)
         raise
 
 
-def process_single_band(
-    band_name: str, 
-    url: str, 
-    token: str, 
-    hive_path: str, 
-    s3_client,
-    progress_callback=None
-) -> Tuple[str, str]:
+def download_band(band_name: str, url: str, token: str, progress_callback=None) -> Tuple[str, Optional[bytes]]:
     """
-    Downloads individual band from URL, converts to GeoTIFF in-memory, uploads to MinIO.
+    Download a single band from Copernicus API.
     
-    Args:
-        band_name: Band identifier (e.g., "B04")
-        url: Source URL for JP2 file
-        token: Bearer token for authentication
-        hive_path: Target Hive-partitioned path in MinIO
-        s3_client: Configured S3 client
-        progress_callback: Optional function(bytes_downloaded) to report progress
-        
     Returns:
-        Tuple of (band_name, s3_path) on success, (band_name, None) on failure
+        Tuple of (band_name, raw_bytes) or (band_name, None) on failure
     """
-    print(f"[INFO] Starting download for {band_name}...")
-
     try:
-        # Download the JP2 file via requests with Bearer token
         headers = {"Authorization": f"Bearer {token}"}
         response = requests.get(url, headers=headers, stream=True, timeout=300)
         response.raise_for_status()
         
-        # Read response content in chunks to track progress
         content_chunks = []
         total_size = 0
         
@@ -149,62 +113,119 @@ def process_single_band(
                     progress_callback(chunk_size)
                     
         content = b"".join(content_chunks)
-        print(f"[INFO] {band_name}: Downloaded {total_size / (1024*1024):.1f} MB")
+        print(f"       ↓ {band_name}: {total_size / (1024*1024):.1f} MB")
+        return (band_name, content)
         
-        # Open with rasterio from memory
-        with MemoryFile(content) as src_memfile:
-            with src_memfile.open() as src:
-                profile = src.profile
-                data = src.read(1)
-
-                # Update profile for Cloud-Optimized GeoTIFF
-                profile.update(
-                    driver="GTiff",
-                    count=1,
-                    compress="deflate",
-                    tiled=True,
-                    blockxsize=256,
-                    blockysize=256
-                )
-
-                # Write to new in-memory file for upload
-                with MemoryFile() as dst_memfile:
-                    with dst_memfile.open(**profile) as dst:
-                        dst.write(data, 1)
-                    
-                    # Reset pointer to start of file to read bytes
-                    dst_memfile.seek(0)
-                    
-                    # Upload to MinIO with Hive path
-                    print(f"[INFO] Uploading {band_name} to {BUCKET_NAME}/{hive_path}...")
-                    s3_client.upload_fileobj(dst_memfile, BUCKET_NAME, hive_path)
-                    
-                    s3_path = f"s3://{BUCKET_NAME}/{hive_path}"
-                    print(f"[OK] {band_name} uploaded successfully → {s3_path}")
-                    return (band_name, s3_path)
-
     except Exception as e:
-        print(f"[ERROR] Failed to process band {band_name}: {e}")
+        print(f"[ERROR] Failed to download {band_name}: {e}")
         return (band_name, None)
+
+
+def stack_bands_to_cog(band_data: Dict[str, bytes], target_resolution: int = 20) -> bytes:
+    """
+    Stack multiple bands into a single multi-band Cloud-Optimized GeoTIFF.
+    
+    Args:
+        band_data: Dict of {band_name: raw_jp2_bytes}
+        target_resolution: Target resolution in meters (20m for B8A/B11 native)
+        
+    Returns:
+        Bytes of the stacked multi-band COG
+    """
+    print(f"       📦 Stacking bands...")
+    
+    # First pass: determine target shape from first 20m band
+    reference_band = None
+    reference_profile = None
+    
+    for band_name in BAND_ORDER:
+        if band_name in band_data and band_data[band_name]:
+            with MemoryFile(band_data[band_name]) as memfile:
+                with memfile.open() as src:
+                    # Use B8A or B11 as reference (20m native)
+                    if band_name in ["B8A", "B11"]:
+                        reference_band = band_name
+                        reference_profile = src.profile.copy()
+                        target_height = src.height
+                        target_width = src.width
+                        break
+    
+    # If no 20m band found, use first available
+    if reference_profile is None:
+        for band_name in BAND_ORDER:
+            if band_name in band_data and band_data[band_name]:
+                with MemoryFile(band_data[band_name]) as memfile:
+                    with memfile.open() as src:
+                        reference_profile = src.profile.copy()
+                        # Adjust for 20m resolution (10m bands are 2x size)
+                        target_height = src.height // 2
+                        target_width = src.width // 2
+                        break
+    
+    if reference_profile is None:
+        raise ValueError("No valid band data to stack")
+    
+    # Read and resample all bands to target resolution
+    stacked_data = []
+    
+    for band_name in BAND_ORDER:
+        if band_name not in band_data or band_data[band_name] is None:
+            print(f"[WARN] Missing band {band_name}, using zeros")
+            stacked_data.append(np.zeros((target_height, target_width), dtype=np.uint16))
+            continue
+            
+        with MemoryFile(band_data[band_name]) as memfile:
+            with memfile.open() as src:
+                # Check if resampling needed (10m -> 20m)
+                if src.height != target_height or src.width != target_width:
+                    data = src.read(
+                        1,
+                        out_shape=(target_height, target_width),
+                        resampling=Resampling.bilinear
+                    )
+                else:
+                    data = src.read(1)
+                    
+                stacked_data.append(data)
+    
+    # Update profile for multi-band COG
+    reference_profile.update(
+        driver="GTiff",
+        count=len(BAND_ORDER),
+        height=target_height,
+        width=target_width,
+        compress="deflate",
+        tiled=True,
+        blockxsize=256,
+        blockysize=256,
+        # Add band descriptions for TiTiler
+    )
+    
+    # Write stacked COG to memory
+    with MemoryFile() as dst_memfile:
+        with dst_memfile.open(**reference_profile) as dst:
+            for i, data in enumerate(stacked_data, start=1):
+                dst.write(data, i)
+                dst.set_band_description(i, BAND_ORDER[i-1])
+            
+        dst_memfile.seek(0)
+        cog_bytes = dst_memfile.read()
+        
+    print(f"       ✅ Stacked {len(BAND_ORDER)} bands → {len(cog_bytes) / (1024*1024):.1f} MB COG")
+    return cog_bytes
 
 
 def process_scene_bands(band_urls: dict, token: str, scene_id: str, progress_callback=None) -> dict:
     """
-    Parallel processing of bands with smart caching (idempotent).
-    
-    Implements "Check First, Download Later" logic:
-    1. Calculate Hive paths for all bands
-    2. Check which bands already exist in MinIO
-    3. Download/Convert/Upload only missing bands
-    4. Return combined dict of all band paths
+    Download bands and stack into single multi-band COG.
     
     Args:
-        band_urls: Dict of {band_name: url} (e.g., {"B02": "https://...", ...})
+        band_urls: Dict of {band_name: url}
         token: Bearer token for Copernicus API
         scene_id: Scene identifier for path generation
         
     Returns:
-        Dict of {band_name: s3_path} for all bands (existing + newly uploaded)
+        Dict with scene S3 path and band order info
     """
     s3_client = get_s3_client()
     
@@ -218,52 +239,71 @@ def process_scene_bands(band_urls: dict, token: str, scene_id: str, progress_cal
         except Exception as e:
             print(f"[WARN] Could not ensure bucket exists: {e}")
 
-    results = {}
-    bands_to_download = {}
+    # Check if scene already exists
+    scene_path = generate_scene_path(scene_id)
+    s3_path = f"s3://{BUCKET_NAME}/{scene_path}"
     
-    # Step 1: Calculate Hive paths and check existence
-    print(f"[INFO] Checking existing bands for scene {scene_id}...")
-    for band_name, url in band_urls.items():
-        hive_path = generate_hive_path(scene_id, band_name)
-        s3_path = f"s3://{BUCKET_NAME}/{hive_path}"
-        
-        if check_band_exists(s3_client, BUCKET_NAME, hive_path):
-            print(f"[CACHE] {band_name} already exists → {s3_path}")
-            results[band_name] = s3_path
-        else:
-            bands_to_download[band_name] = (url, hive_path)
-    
-    # Step 2: Download only missing bands
-    if not bands_to_download:
-        print(f"[OK] All {len(results)} bands already cached for scene {scene_id}")
-        return results
-    
-    print(f"[INFO] Downloading {len(bands_to_download)} missing bands...")
-    
-    # Process bands in parallel (limit workers to avoid memory issues)
-    with ThreadPoolExecutor(max_workers=3) as executor:
-        future_map = {
-            executor.submit(
-                process_single_band, 
-                band, 
-                url, 
-                token, 
-                hive_path, 
-                s3_client,
-                progress_callback
-            ): band
-            for band, (url, hive_path) in bands_to_download.items()
+    if check_scene_exists(s3_client, BUCKET_NAME, scene_path):
+        print(f"       💾 Cached")
+        return {
+            "scene_path": s3_path,
+            "bands": BAND_ORDER,
+            "cached": True
         }
-
-        for future in future_map:
-            band = future_map[future]
-            try:
-                band_name, s3_path = future.result()
-                if s3_path:
-                    results[band_name] = s3_path
-            except Exception as e:
-                print(f"[CRITICAL] Uncaught error in thread for {band}: {e}")
-
-    print(f"[OK] Processed {len(results)} bands for scene {scene_id} "
-          f"({len(results) - len(bands_to_download)} cached, {len(bands_to_download)} downloaded)")
-    return results
+    
+    # Filter to only download bands we need
+    needed_bands = {b: url for b, url in band_urls.items() if b in BAND_ORDER}
+    
+    if len(needed_bands) == 0:
+        # L2A products have different band naming (e.g., B02_10m) - skip them
+        print(f"       ⏭️  Skipping (L2A product - needs L1C for raw bands)")
+        return {"scene_path": None, "bands": [], "error": "L2A product - use L1C"}
+    
+    if len(needed_bands) < len(BAND_ORDER):
+        missing = set(BAND_ORDER) - set(needed_bands.keys())
+        print(f"       ⚠️  Missing bands: {', '.join(sorted(missing))}")
+    
+    print(f"       📥 Downloading {len(needed_bands)} bands...")
+    
+    # Download bands in parallel
+    band_data = {}
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        futures = {
+            executor.submit(download_band, band, url, token, progress_callback): band
+            for band, url in needed_bands.items()
+        }
+        
+        for future in futures:
+            band_name, content = future.result()
+            if content:
+                band_data[band_name] = content
+    
+    if not band_data:
+        print(f"[ERROR] No bands downloaded for scene {scene_id}")
+        return {"scene_path": None, "bands": [], "error": "No bands downloaded"}
+    
+    # Stack bands into multi-band COG
+    try:
+        cog_bytes = stack_bands_to_cog(band_data)
+    except Exception as e:
+        print(f"[ERROR] Failed to stack bands: {e}")
+        return {"scene_path": None, "bands": [], "error": str(e)}
+    
+    # Upload to MinIO
+    try:
+        s3_client.put_object(
+            Bucket=BUCKET_NAME,
+            Key=scene_path,
+            Body=cog_bytes,
+            ContentType="image/tiff"
+        )
+        print(f"       ☁️  Uploaded → {scene_path}")
+    except Exception as e:
+        print(f"       ❌ Upload failed: {e}")
+        return {"scene_path": None, "bands": [], "error": str(e)}
+    
+    return {
+        "scene_path": s3_path,
+        "bands": BAND_ORDER,
+        "cached": False
+    }

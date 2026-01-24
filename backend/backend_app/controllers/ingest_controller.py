@@ -55,7 +55,7 @@ def ingest_stream(
     from backend_app.security.http.security_dependencies import security_service
     security_service.assert_permission(principal, "data:ingest")  # 🔐 authorization
     return StreamingResponse(
-        ingest_scenes_stream(principal, tuple(bbox), str(from_date), str(to_date)),
+        ingest_scenes_stream(tuple(bbox), str(from_date), str(to_date)),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
