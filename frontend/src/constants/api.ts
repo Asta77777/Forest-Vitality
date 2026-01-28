@@ -60,7 +60,12 @@ export const API_ENDPOINTS = {
   MUNICIPALITY: {
     /** Look up municipality by name */
     LOOKUP: '/municipality/lookup',
+    /** Search regions hierarchically */
+    REGIONS: '/municipality/regions',
+    /** Get region geometry */
+    GEOMETRY: '/municipality/regions/geometry',
   },
+
 
   /**
    * Logging endpoints

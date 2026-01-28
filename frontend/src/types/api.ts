@@ -106,6 +106,36 @@ export interface MunicipalityDetails {
   [key: string]: unknown;
 }
 
+/**
+ * Single region item from hierarchical search
+ */
+export interface RegionItem {
+  name: string;
+  type: 'bundesland' | 'bezirk' | 'kreis';
+  bundesland?: string;
+  bezirk?: string;
+  kreis_type?: string;
+  count?: number;
+  bbox: [number, number, number, number] | null;
+}
+
+/**
+ * Response from /municipality/regions endpoint
+ */
+export interface RegionSearchResponse {
+  bundeslaender: RegionItem[];
+  bezirke: RegionItem[];
+  kreise: RegionItem[];
+}
+
+/**
+ * Response from /municipality/regions/geometry endpoint
+ */
+export interface RegionGeometryResponse {
+  geometry: GeoJSON.Geometry | GeoJSON.GeometryCollection;
+}
+
+
 // ---------------------------------------------------------------------------
 // Log Types
 // ---------------------------------------------------------------------------

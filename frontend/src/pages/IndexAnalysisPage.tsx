@@ -1,17 +1,28 @@
 // Index Analysis Page Component
 import { useState } from 'react';
-import { useRegions, useAnalysis } from '../hooks';
+import { useRegionSearch, useAnalysis } from '../hooks';
 import { useAuth } from '../hooks';
 import { canAnalyze } from '../utils/roleUtils';
 import { MapView } from '../components/map/MapView';
 import { IndexLegend } from '../components/map/IndexLegend';
 import { IndexSelector } from '../components/indexCalculator/IndexSelector';
 import { RunAnalysisButton } from '../components/indexCalculator/RunAnalysisButton';
+import { RegionSearchbox } from '../components/regions/RegionSearchbox';
 import { VegetationIndex, INDEX_INFO, AnalysisStatus } from '../types/vitality';
 import './IndexAnalysisPage.css';
 
 const IndexAnalysisPage = () => {
-    const { regions, selectedRegion, selectRegion } = useRegions();
+    // Use new region search hook instead of old useRegions
+    const {
+        query,
+        setQuery,
+        results,
+        selectedRegion,
+        selectRegion,
+        selectedGeometry,
+        isLoading: isRegionLoading
+    } = useRegionSearch();
+
     const { currentJob, isLoading, runAnalysis, getResultsByRegion } = useAnalysis();
     const { user } = useAuth();
 
@@ -27,14 +38,16 @@ const IndexAnalysisPage = () => {
     // Check if user can run analysis
     const userCanAnalyze = canAnalyze(user);
 
-    const regionResults = selectedRegion ? getResultsByRegion(selectedRegion.id) : [];
+    // Get region ID for analysis results (use region name as ID for now)
+    const regionId = selectedRegion ? `${selectedRegion.type}-${selectedRegion.name}` : null;
+    const regionResults = regionId ? getResultsByRegion(regionId) : [];
     const latestResult = regionResults[0];
 
     const handleRunAnalysis = async () => {
-        if (!selectedRegion) return;
+        if (!selectedRegion || !selectedRegion.bbox) return;
 
         await runAnalysis({
-            regionId: selectedRegion.id,
+            regionId: regionId!,
             indexType: selectedIndex,
             startDate,
             endDate,
@@ -49,21 +62,18 @@ const IndexAnalysisPage = () => {
             <div className="analysis-sidebar">
                 <h3 className="sidebar-title">🔬 Analyse-Parameter</h3>
 
-                {/* Region Selection */}
+                {/* Region Selection - New Searchbox */}
                 <div className="control-group">
                     <label className="control-label">Region</label>
-                    <select
-                        value={selectedRegion?.id || ''}
-                        onChange={(e) => selectRegion(e.target.value || null)}
-                        className="region-select"
-                    >
-                        <option value="">Region auswählen...</option>
-                        {regions.map((region) => (
-                            <option key={region.id} value={region.id}>
-                                {region.name}
-                            </option>
-                        ))}
-                    </select>
+                    <RegionSearchbox
+                        query={query}
+                        onQueryChange={setQuery}
+                        results={results}
+                        selectedRegion={selectedRegion}
+                        onSelect={selectRegion}
+                        isLoading={isRegionLoading}
+                        placeholder="Bundesland, Bezirk oder Kreis suchen..."
+                    />
                 </div>
 
                 {/* Index Selection */}
@@ -101,7 +111,7 @@ const IndexAnalysisPage = () => {
                         <RunAnalysisButton
                             onClick={handleRunAnalysis}
                             isLoading={isAnalyzing}
-                            disabled={!selectedRegion || isLoading}
+                            disabled={!selectedRegion || !selectedRegion.bbox || isLoading}
                             progress={currentJob?.progress}
                         />
                     </>
@@ -118,9 +128,9 @@ const IndexAnalysisPage = () => {
             {/* Center - Map */}
             <div className="analysis-map-container">
                 <MapView
-                    regions={regions}
-                    selectedRegionId={selectedRegion?.id}
-                    onRegionClick={selectRegion}
+                    selectedBbox={selectedRegion?.bbox}
+                    selectedGeometry={selectedGeometry}
+                    selectedRegionName={selectedRegion?.name}
                     analysisOverlay={latestResult}
                 />
 
