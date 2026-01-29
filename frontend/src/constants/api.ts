@@ -44,6 +44,8 @@ export const API_ENDPOINTS = {
   INGEST: {
     /** Ingest satellite data for a region and time range */
     SCENES: '/ingest/',
+    /** Streaming ingestion status (SSE) */
+    STREAM: '/ingest/stream',
   },
 
   /**

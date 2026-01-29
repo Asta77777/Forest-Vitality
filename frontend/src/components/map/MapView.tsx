@@ -3,9 +3,23 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { MAP_CONFIG } from '../../constants/map';
+import { VegetationIndex } from '../../types/vitality';
 import type { Region } from '../../types/geometry';
 import type { AnalysisResult } from '../../types/vitality';
 import './MapView.css';
+
+// Band math expressions for Sentinel-2 (TiTiler)
+// COG Band Order: B02=b1 (Blue), B03=b2 (Green), B04=b3 (Red), B8A=b4 (NIR), B11=b5 (SWIR)
+const EXPRESSIONS: Record<string, string> = {
+  // NDVI = (NIR - Red) / (NIR + Red) = (B8A - B04) / (B8A + B04)
+  [VegetationIndex.NDVI]: "(b4-b3)/(b4+b3)",
+  // NDWI = (Green - NIR) / (Green + NIR) = (B03 - B8A) / (B03 + B8A)
+  [VegetationIndex.NDWI]: "(b2-b4)/(b2+b4)",
+  // EVI = 2.5 * (NIR - Red) / (NIR + 6*Red - 7.5*Blue + 1)
+  [VegetationIndex.EVI]: "2.5*(b4-b3)/(b4+6*b3-7.5*b1+1)",
+  // NDMI = (NIR - SWIR) / (NIR + SWIR) = (B8A - B11) / (B8A + B11)
+  [VegetationIndex.NDMI]: "(b4-b5)/(b4+b5)",
+};
 
 interface MapViewProps {
   /** Legacy regions from useRegions (optional) */
@@ -13,6 +27,8 @@ interface MapViewProps {
   selectedRegionId?: string | null;
   onRegionClick?: (regionId: string) => void;
   analysisOverlay?: AnalysisResult | null;
+  /** New: Multiple overlays for split regions */
+  analysisOverlays?: AnalysisResult[];
   /** New: BBox to zoom to [minLon, minLat, maxLon, maxLat] */
   selectedBbox?: [number, number, number, number] | null;
   /** New: Geometry to display (Polygon, MultiPolygon, or GeometryCollection) */
@@ -26,6 +42,7 @@ export const MapView = ({
   selectedRegionId,
   onRegionClick,
   analysisOverlay,
+  analysisOverlays = [],
   selectedBbox,
   selectedGeometry,
   selectedRegionName,
@@ -34,11 +51,13 @@ export const MapView = ({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const regionsLayerRef = useRef<L.LayerGroup | null>(null);
   const selectedLayerRef = useRef<L.LayerGroup | null>(null);
+  const overlayLayerRef = useRef<L.LayerGroup | null>(null); // For Raster Tiles
 
   // Initialize map
   useEffect(() => {
     if (!mapRef.current || mapInstanceRef.current) return;
 
+    // Default center (Germany)
     const map = L.map(mapRef.current, {
       center: MAP_CONFIG.DEFAULT_CENTER,
       zoom: 6, // Force zoom 6
@@ -56,6 +75,8 @@ export const MapView = ({
     // Create layer groups
     regionsLayerRef.current = L.layerGroup().addTo(map);
     selectedLayerRef.current = L.layerGroup().addTo(map);
+    // Overlay layer always on top of regions but below UI
+    overlayLayerRef.current = L.layerGroup().addTo(map);
 
     // Create strict bounds (Germany)
     const southWest = L.latLng(47.0, 5.5);
@@ -69,7 +90,8 @@ export const MapView = ({
     // Increase minZoom to restrict zoom-out further
     map.setMinZoom(6);
 
-    // Load Germany GeoJSON for inverse mask
+    // Load Germany GeoJSON for inverse mask (Visual Focus)
+    // Re-added with opacity 0.5 per user request
     fetch('/data/germany.geo.json')
       .then((res) => res.json())
       .then((data) => {
@@ -102,15 +124,14 @@ export const MapView = ({
         ];
 
         // Combine: [World, Hole1, Hole2, ...]
-        // Note: Leaflet handles holes automatically if passed as subsequent arrays
         const maskCoords = [worldCoords, ...holes];
 
         L.polygon(maskCoords as any, {
-          color: 'transparent', // No border
+          color: 'transparent',
           fillColor: '#000000', // Black
           fillOpacity: 0.5,     // Subtle darkening
           stroke: false,
-          interactive: false    // Let clicks pass through
+          interactive: false
         }).addTo(map);
 
         console.log('Germany mask loaded successfully');
@@ -121,8 +142,17 @@ export const MapView = ({
 
     // Force refresh size after mount to handle layout issues
     setTimeout(() => {
-      map.invalidateSize();
-      map.fitBounds(bounds); // Ensure we start optimally
+      // Safety check: ensure map and container still exist
+      if (mapInstanceRef.current && mapRef.current) {
+        try {
+          map.invalidateSize();
+          if (bounds.isValid()) {
+            map.fitBounds(bounds);
+          }
+        } catch (e) {
+          console.warn('Map fitBounds failed:', e);
+        }
+      }
     }, 200);
 
     mapInstanceRef.current = map;
@@ -243,14 +273,203 @@ export const MapView = ({
     }
   }, [selectedGeometry, selectedRegionName]);
 
-  // Show analysis overlay indicator
+  // Render Vegetation Index Overlays (TiTiler) - Canvas-based polygon clipping
   useEffect(() => {
-    if (analysisOverlay) {
-      console.log('Analysis overlay available:', analysisOverlay.indexType);
-      // In a real implementation, this would render a raster overlay
-      // For mock purposes, we just log it
-    }
-  }, [analysisOverlay]);
+    const overlayLayer = overlayLayerRef.current;
+    const map = mapInstanceRef.current;
+    if (!overlayLayer || !map) return;
+
+    overlayLayer.clearLayers();
+
+    // Collect all overlays to render: single 'analysisOverlay' + array 'analysisOverlays'
+    const overlaysToRender = [
+      ...(analysisOverlay ? [analysisOverlay] : []),
+      ...(analysisOverlays || [])
+    ];
+
+    if (overlaysToRender.length === 0) return;
+
+    console.log('[TiTiler Canvas] Rendering', overlaysToRender.length, 'overlay(s)');
+
+    // Factory function to create a ClippedTileLayer with proper closure binding
+    const createClippedLayer = (tileUrl: string, polygons: [number, number][][]) => {
+      // ... (Keep existing factory function code exactly as is)
+      return L.GridLayer.extend({
+        createTile: function (coords: L.Coords, done: L.DoneCallback) {
+          const tile = document.createElement('canvas');
+          const tileSize = this.getTileSize();
+          const renderSize = 512; // @2x resolution
+          tile.width = renderSize;
+          tile.height = renderSize;
+
+          const ctx = tile.getContext('2d');
+          if (!ctx) {
+            done(new Error('No canvas context'), tile);
+            return tile;
+          }
+
+          const scale = renderSize / tileSize.x;
+          const nwPoint = L.point(coords.x * tileSize.x, coords.y * tileSize.y);
+
+          // Pre-calculate all clip points and check if ANY point is within tile bounds
+          const clipPoints: Array<{ x: number, y: number, polygon: number }> = [];
+          let hasPointInTile = false;
+          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+
+          for (let pIdx = 0; pIdx < polygons.length; pIdx++) {
+            const polygon = polygons[pIdx];
+            for (const [lng, lat] of polygon) {
+              const point = map.project([lat, lng], coords.z);
+              const x = (point.x - nwPoint.x) * scale;
+              const y = (point.y - nwPoint.y) * scale;
+              clipPoints.push({ x, y, polygon: pIdx });
+
+              minX = Math.min(minX, x);
+              maxX = Math.max(maxX, x);
+              minY = Math.min(minY, y);
+              maxY = Math.max(maxY, y);
+
+              if (x >= 0 && x <= renderSize && y >= 0 && y <= renderSize) {
+                hasPointInTile = true;
+              }
+            }
+          }
+
+          // Check intersection
+          const polygonIntersectsTile = hasPointInTile ||
+            (maxX >= 0 && minX <= renderSize && maxY >= 0 && minY <= renderSize);
+
+          if (!polygonIntersectsTile) {
+            done(undefined, tile);
+            return tile;
+          }
+
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+
+          const actualTileUrl = tileUrl
+            .replace('{z}', String(coords.z))
+            .replace('{x}', String(coords.x))
+            .replace('{y}', String(coords.y));
+
+          img.onload = () => {
+            // 1. Draw image first
+            ctx.globalAlpha = 0.9;
+            ctx.drawImage(img, 0, 0, renderSize, renderSize);
+            ctx.globalAlpha = 1.0;
+
+            // 2. Set composite mode
+            ctx.globalCompositeOperation = 'destination-in';
+
+            // 3. Draw clipping mask
+            ctx.beginPath();
+            let currentPolygon = -1;
+
+            for (const pt of clipPoints) {
+              if (pt.polygon !== currentPolygon) {
+                if (currentPolygon !== -1) {
+                  ctx.closePath();
+                }
+                ctx.moveTo(pt.x, pt.y);
+                currentPolygon = pt.polygon;
+              } else {
+                ctx.lineTo(pt.x, pt.y);
+              }
+            }
+            if (currentPolygon !== -1) {
+              ctx.closePath();
+            }
+
+            // Fill the polygon to create the mask
+            ctx.fillStyle = '#000000';
+            ctx.fill();
+
+            done(undefined, tile);
+          };
+
+          img.onerror = () => {
+            done(undefined, tile);
+          };
+
+          img.src = actualTileUrl;
+          return tile;
+        }
+      });
+    };
+
+    // Iterate through EACH result (sub-region or main) and render its layers
+    overlaysToRender.forEach((overlay) => {
+      const scenePaths = overlay.scenePaths || (overlay.scenePath ? [overlay.scenePath] : []);
+      const expression = EXPRESSIONS[overlay.indexType];
+
+      if (scenePaths.length === 0 || !expression) return;
+
+      // Determine clipping geometry for THIS specific overlay
+      // If the overlay Result has a specific regionId that matches a sub-region, we could look it up.
+      // BUT: For now, we rely on the parent component passing `selectedGeometry`.
+      // CRITICAL: If we are splitting regions, efficient rendering depends on using the CORRECT sub-polygon.
+      // Currently, `selectedGeometry` is global. 
+      // We need a way to pass the *specific* geometry for *this* overlay if available?
+      // Actually, the request was to "split and load sequentially".
+      // UseAnalysis handles the logic. The Map just renders what it gets.
+      // If we want to clip TILE A to POLYGON A, MapView needs to know "Overlay A corresponds to Polygon A".
+
+      // HACK/FIX: For Global Geometry (MultiPolygon), we clip EVERYTHING to the Global Geometry.
+      // The "Iterative Loading" creates separate layers.
+      // The "Intersection Check" inside createClippedLayer will AUTOMATICALLY skip tiles 
+      // that belong to SubRegion A but are checked against SubRegion B's bounds? 
+      // NO, if we pass the GLOBAL geometry, it checks against ALL sub-polygons.
+
+      // HOWEVER, the user said: "Nicht clippen, sondern die subregions raussuchen und diese einfach nach und nach laden".
+      // This implies we should treat them as separate visual entities.
+
+      let clipPolygons: [number, number][][] = [];
+
+      // Check if overlay has embedded geometry (future proofing) or fallback to global selectedGeometry
+      // Logic: Prefer specific overlay geometry (Sub-Region) -> Fallback to global
+      if (overlay.geometry) {
+        if (overlay.geometry.type === 'Polygon') {
+          clipPolygons = [(overlay.geometry as GeoJSON.Polygon).coordinates[0] as [number, number][]];
+        } else if (overlay.geometry.type === 'MultiPolygon') {
+          clipPolygons = ((overlay.geometry as GeoJSON.MultiPolygon).coordinates as [number, number][][][]).map(p => p[0]);
+        }
+      } else if (selectedGeometry) {
+        if (selectedGeometry.type === 'Polygon') {
+          clipPolygons = [selectedGeometry.coordinates[0] as [number, number][]];
+        } else if (selectedGeometry.type === 'MultiPolygon') {
+          clipPolygons = (selectedGeometry.coordinates as [number, number][][][]).map(p => p[0]);
+        }
+      }
+
+      const encodedExpr = encodeURIComponent(expression);
+
+      for (const scenePath of scenePaths) {
+        const encodedPath = encodeURIComponent(scenePath);
+        const tileUrlTemplate = `/titiler/cog/tiles/WebMercatorQuad/{z}/{x}/{y}@2x.png` +
+          `?url=${encodedPath}` +
+          `&expression=${encodedExpr}` +
+          `&rescale=-1,1` +
+          `&colormap_name=rdylgn`;
+
+        if (clipPolygons.length === 0) {
+          L.tileLayer(tileUrlTemplate, { opacity: 0.9, maxZoom: 24 }).addTo(overlayLayer);
+          continue;
+        }
+
+        const ClippedTileLayerClass = createClippedLayer(tileUrlTemplate, clipPolygons);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const clippedLayer = new (ClippedTileLayerClass as any)({
+          maxZoom: 24,
+          tileSize: 256,
+          updateWhenZooming: false, // Prevent "blubber" artifacts during zoom
+          updateWhenIdle: true,     // Only render when zoom/pan finishes
+          keepBuffer: 2             // Keep a bit more buffer to avoid white edges during small pans
+        });
+        clippedLayer.addTo(overlayLayer);
+      }
+    });
+
+  }, [analysisOverlay, analysisOverlays, selectedGeometry]);
 
   return (
     <div className="map-view-container">
@@ -259,6 +478,7 @@ export const MapView = ({
         <div className="overlay-indicator">
           <span className="overlay-badge">{analysisOverlay.indexType}</span>
           <span className="overlay-text">Overlay aktiv</span>
+          {!analysisOverlay.scenePath && <span className="overlay-warning"> (Mock Data)</span>}
         </div>
       )}
     </div>

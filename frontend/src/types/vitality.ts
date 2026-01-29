@@ -4,6 +4,7 @@
 export const VegetationIndex = {
     NDVI: 'NDVI',   // Normalized Difference Vegetation Index
     EVI: 'EVI',     // Enhanced Vegetation Index
+    NDWI: 'NDWI',   // Normalized Difference Water Index
     NDMI: 'NDMI',   // Normalized Difference Moisture Index
     SAVI: 'SAVI',   // Soil Adjusted Vegetation Index
     MSAVI: 'MSAVI', // Modified Soil Adjusted Vegetation Index
@@ -37,6 +38,14 @@ export const INDEX_INFO: Record<VegetationIndex, IndexInfo> = {
         minValue: -1,
         maxValue: 1,
         colorScale: ['#d73027', '#fc8d59', '#fee08b', '#d9ef8b', '#91cf60', '#1a9850'],
+    },
+    [VegetationIndex.NDWI]: {
+        id: VegetationIndex.NDWI,
+        name: 'NDWI',
+        description: 'Normalized Difference Water Index',
+        minValue: -1,
+        maxValue: 1,
+        colorScale: ['#f7fbff', '#deebf7', '#c6dbef', '#9ecae1', '#6baed6', '#2171b5'],
     },
     [VegetationIndex.NDMI]: {
         id: VegetationIndex.NDMI,
@@ -79,6 +88,10 @@ export interface AnalysisRequest {
     startDate: string;
     endDate: string;
     cloudCoverMax?: number;
+    /** BBox for ingestion: [minLon, minLat, maxLon, maxLat] */
+    bbox?: [number, number, number, number];
+    /** Optional specific geometry for this request (for sub-region clipping) */
+    geometry?: GeoJSON.Geometry;
 }
 
 export interface AnalysisStats {
@@ -108,8 +121,14 @@ export interface AnalysisResult {
     stats: AnalysisStats;
     imageUrl?: string;
     overlayUrl?: string;
+    /** S3 path for TiTiler (legacy, single tile) */
+    scenePath?: string;
+    /** S3 paths for all tiles covering the region (multi-tile support) */
+    scenePaths?: string[];
     createdAt: string;
     status: AnalysisStatus;
+    /** Specific geometry (sub-region) used for this result */
+    geometry?: GeoJSON.Geometry;
     errorMessage?: string;
 }
 

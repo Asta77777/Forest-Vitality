@@ -21,7 +21,7 @@ const NAV_ITEMS: NavItem[] = [
 
 export const Sidebar = () => {
   const { user } = useAuth();
-  
+
   // Filter navigation items based on user role
   const visibleNavItems = NAV_ITEMS.filter(item => {
     if (item.requiresAnalyze) {

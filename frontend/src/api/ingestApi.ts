@@ -16,6 +16,7 @@
 import { httpClient } from './httpClient';
 import { API_ENDPOINTS } from '../constants/api';
 import type { IngestParams, IngestResponse } from '../types/api';
+import { fetchEventSource, type SSEParsedEvent } from '../utils/sseUtil';
 
 // ---------------------------------------------------------------------------
 // API Functions
@@ -72,6 +73,44 @@ export async function ingestScenesWithProgress(
         onProgress?.('Ingestion failed');
         throw error;
     }
+}
+
+/**
+ * Trigger streaming ingestion with real-time updates via SSE.
+ * 
+ * @param params Ingestion parameters
+ * @param callbacks Event callbacks
+ * @returns AbortController to cancel the stream
+ */
+export function ingestScenesStream(
+    params: IngestParams,
+    callbacks: {
+        onMessage: (event: SSEParsedEvent) => void;
+        onError?: (error: any) => void;
+        onClose?: () => void;
+    }
+): AbortController {
+    const controller = new AbortController();
+    const { bbox, from_date, to_date } = params;
+
+    const queryParams = new URLSearchParams({
+        from_date,
+        to_date,
+    });
+    // Add bbox params manually (array to repeating query params)
+    bbox.forEach(coord => queryParams.append('bbox', coord.toString()));
+
+    const endpoint = `${API_ENDPOINTS.INGEST.STREAM}?${queryParams.toString()}`;
+
+    fetchEventSource(endpoint, {
+        method: 'POST',
+        onMessage: callbacks.onMessage,
+        onError: callbacks.onError,
+        onClose: callbacks.onClose,
+        signal: controller.signal,
+    });
+
+    return controller;
 }
 
 // ---------------------------------------------------------------------------

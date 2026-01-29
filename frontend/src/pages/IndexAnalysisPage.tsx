@@ -27,12 +27,12 @@ const IndexAnalysisPage = () => {
     const { user } = useAuth();
 
     const [selectedIndex, setSelectedIndex] = useState<VegetationIndex>(VegetationIndex.NDVI);
-    const [startDate, setStartDate] = useState(() => {
+    // Single date instead of range (cleaner for single-scene analysis)
+    const [analysisDate, setAnalysisDate] = useState(() => {
         const date = new Date();
-        date.setMonth(date.getMonth() - 1);
+        date.setDate(date.getDate() - 7); // Default: 1 week ago (more likely to have clear imagery)
         return date.toISOString().split('T')[0];
     });
-    const [endDate, setEndDate] = useState(() => new Date().toISOString().split('T')[0]);
     const [resultsOpen, setResultsOpen] = useState(false);
 
     // Check if user can run analysis
@@ -46,12 +46,72 @@ const IndexAnalysisPage = () => {
     const handleRunAnalysis = async () => {
         if (!selectedRegion || !selectedRegion.bbox) return;
 
-        await runAnalysis({
-            regionId: regionId!,
-            indexType: selectedIndex,
-            startDate,
-            endDate,
-        });
+        // Determine if we need to split the region (MultiPolygon)
+        let subRegions: { bbox: [number, number, number, number], geometry: any }[] = [];
+
+        // Recursive helper to flatten geometry into sub-regions
+        const processGeometry = (geo: any) => {
+            if (geo.type === 'Polygon') {
+                const coords = geo.coordinates;
+                const ring = coords[0];
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                ring.forEach((p: any) => {
+                    const [x, y] = p;
+                    minX = Math.min(minX, x);
+                    minY = Math.min(minY, y);
+                    maxX = Math.max(maxX, x);
+                    maxY = Math.max(maxY, y);
+                });
+                subRegions.push({
+                    bbox: [minX, minY, maxX, maxY],
+                    geometry: geo
+                });
+            } else if (geo.type === 'MultiPolygon') {
+                geo.coordinates.forEach((coords: any) => {
+                    processGeometry({ type: 'Polygon', coordinates: coords });
+                });
+            } else if (geo.type === 'GeometryCollection') {
+                // Check if geometries exists and is array
+                if (geo.geometries && Array.isArray(geo.geometries)) {
+                    geo.geometries.forEach((g: any) => processGeometry(g));
+                }
+            }
+        };
+
+        if (selectedGeometry) {
+            console.log('[Analysis] Processing geometry type:', selectedGeometry.type);
+            processGeometry(selectedGeometry);
+
+            // If flattening produced no regions (e.g. empty collection), fallback
+            if (subRegions.length === 0) {
+                subRegions = [{ bbox: selectedRegion.bbox, geometry: selectedGeometry }];
+            }
+        } else {
+            subRegions = [{ bbox: selectedRegion.bbox, geometry: selectedGeometry }];
+        }
+
+        // Run analysis for each sub-region sequentially
+        for (let i = 0; i < subRegions.length; i++) {
+            const sub = subRegions[i];
+            console.log(`[Analysis] Processing sub-region ${i + 1}/${subRegions.length}`);
+
+            try {
+                await runAnalysis({
+                    regionId: regionId!,
+                    indexType: selectedIndex,
+                    startDate: analysisDate,
+                    endDate: analysisDate,
+                    bbox: sub.bbox,
+                    geometry: sub.geometry,
+                }, { append: i > 0 }); // Append subsequent results
+            } catch (e) {
+                console.warn(`[Analysis] Failed to load sub-region ${i + 1}`, e);
+                // Continue with next region
+            }
+
+            // Removed artificial delay for performance
+            // await new Promise(r => setTimeout(r, 0)); 
+        }
     };
 
     const isAnalyzing = currentJob?.status === AnalysisStatus.PROCESSING;
@@ -87,24 +147,17 @@ const IndexAnalysisPage = () => {
                             />
                         </div>
 
-                        {/* Date Range */}
+                        {/* Date Selection (Single Day) */}
                         <div className="control-group">
-                            <label className="control-label">Zeitraum</label>
-                            <div className="date-range">
-                                <input
-                                    type="date"
-                                    value={startDate}
-                                    onChange={(e) => setStartDate(e.target.value)}
-                                    className="date-input"
-                                />
-                                <span className="date-separator">bis</span>
-                                <input
-                                    type="date"
-                                    value={endDate}
-                                    onChange={(e) => setEndDate(e.target.value)}
-                                    className="date-input"
-                                />
-                            </div>
+                            <label className="control-label">Analysedatum</label>
+                            <input
+                                type="date"
+                                value={analysisDate}
+                                onChange={(e) => setAnalysisDate(e.target.value)}
+                                className="date-input"
+                                max={new Date().toISOString().split('T')[0]}
+                            />
+                            <span className="date-hint">Wähle einen Tag mit guter Satellitenabdeckung</span>
                         </div>
 
                         {/* Run Button */}
@@ -131,7 +184,8 @@ const IndexAnalysisPage = () => {
                     selectedBbox={selectedRegion?.bbox}
                     selectedGeometry={selectedGeometry}
                     selectedRegionName={selectedRegion?.name}
-                    analysisOverlay={latestResult}
+                    analysisOverlay={null} // Deprecated for multi-results, or use latest
+                    analysisOverlays={regionResults} // Pass ALL results for this region
                 />
 
                 {latestResult && resultsOpen && (
