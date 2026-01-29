@@ -6,9 +6,6 @@ export const VegetationIndex = {
     EVI: 'EVI',     // Enhanced Vegetation Index
     NDWI: 'NDWI',   // Normalized Difference Water Index
     NDMI: 'NDMI',   // Normalized Difference Moisture Index
-    SAVI: 'SAVI',   // Soil Adjusted Vegetation Index
-    MSAVI: 'MSAVI', // Modified Soil Adjusted Vegetation Index
-    NBR: 'NBR',     // Normalized Burn Ratio
 } as const;
 
 export type VegetationIndex = typeof VegetationIndex[keyof typeof VegetationIndex];
@@ -54,30 +51,6 @@ export const INDEX_INFO: Record<VegetationIndex, IndexInfo> = {
         minValue: -1,
         maxValue: 1,
         colorScale: ['#a50026', '#d73027', '#f46d43', '#74add1', '#4575b4', '#313695'],
-    },
-    [VegetationIndex.SAVI]: {
-        id: VegetationIndex.SAVI,
-        name: 'SAVI',
-        description: 'Minimizes soil brightness influences',
-        minValue: -1,
-        maxValue: 1,
-        colorScale: ['#d73027', '#fc8d59', '#fee08b', '#d9ef8b', '#91cf60', '#1a9850'],
-    },
-    [VegetationIndex.MSAVI]: {
-        id: VegetationIndex.MSAVI,
-        name: 'MSAVI',
-        description: 'Modified SAVI for low vegetation areas',
-        minValue: -1,
-        maxValue: 1,
-        colorScale: ['#d73027', '#fc8d59', '#fee08b', '#d9ef8b', '#91cf60', '#1a9850'],
-    },
-    [VegetationIndex.NBR]: {
-        id: VegetationIndex.NBR,
-        name: 'NBR',
-        description: 'Identifies burned areas and fire severity',
-        minValue: -1,
-        maxValue: 1,
-        colorScale: ['#7f3b08', '#b35806', '#e08214', '#fdb863', '#fee0b6', '#d8daeb'],
     },
 };
 
