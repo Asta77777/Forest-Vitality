@@ -19,6 +19,7 @@ export interface SecurityConfig {
   routes: SecurityRoutes;
   keycloak: KeycloakConfig;
   tokenKey: string;
+  refreshTokenKey: string;
 }
 
 export const SecurityConfig: SecurityConfig = (() => {
@@ -26,6 +27,7 @@ export const SecurityConfig: SecurityConfig = (() => {
 
   return {
     tokenKey: "vf_access_token",
+    refreshTokenKey: "vf_refresh_token",
 
     routes: {
       entryPath: "/",

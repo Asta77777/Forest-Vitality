@@ -1,8 +1,9 @@
 // Map View Component - Main map with Leaflet
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useCallback } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { MAP_CONFIG } from '../../constants/map';
+import { useMapStore } from '../../state/mapStore';
 import type { Region } from '../../types/geometry';
 import type { AnalysisResult } from '../../types/vitality';
 import './MapView.css';
@@ -23,6 +24,27 @@ export const MapView = ({
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const regionsLayerRef = useRef<L.LayerGroup | null>(null);
+
+  // Get the setBounds action from the map store
+  const setBounds = useMapStore((state) => state.setBounds);
+
+  // Handler to update map bounds in global store (for AI geo-context)
+  const updateMapBounds = useCallback((map: L.Map) => {
+    const bounds = map.getBounds();
+    const center = map.getCenter();
+    const zoom = map.getZoom();
+
+    setBounds({
+      bbox: [
+        bounds.getWest(),  // min longitude
+        bounds.getSouth(), // min latitude  
+        bounds.getEast(),  // max longitude
+        bounds.getNorth(), // max latitude
+      ],
+      center: [center.lng, center.lat],
+      zoom,
+    });
+  }, [setBounds]);
 
   // Initialize map
   useEffect(() => {
@@ -47,11 +69,20 @@ export const MapView = ({
 
     mapInstanceRef.current = map;
 
+    // Emit initial bounds
+    updateMapBounds(map);
+
+    // Listen for map movement and zoom events to update geo-context
+    map.on('moveend', () => updateMapBounds(map));
+    map.on('zoomend', () => updateMapBounds(map));
+
     return () => {
+      map.off('moveend');
+      map.off('zoomend');
       map.remove();
       mapInstanceRef.current = null;
     };
-  }, []);
+  }, [updateMapBounds]);
 
   // Update regions on map
   useEffect(() => {

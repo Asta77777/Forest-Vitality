@@ -255,9 +255,8 @@ def process_scene_bands(band_urls: dict, token: str, scene_id: str, progress_cal
     needed_bands = {b: url for b, url in band_urls.items() if b in BAND_ORDER}
     
     if len(needed_bands) == 0:
-        # L2A products have different band naming (e.g., B02_10m) - skip them
-        print(f"       ⏭️  Skipping (L2A product - needs L1C for raw bands)")
-        return {"scene_path": None, "bands": [], "error": "L2A product - use L1C"}
+        print(f"       [ERROR] No matching bands found in provided URLs.")
+        return {"scene_path": None, "bands": [], "error": "No compatible Sentinel-2 bands found (B02, B03, B04, B8A, B11 required)"}
     
     if len(needed_bands) < len(BAND_ORDER):
         missing = set(BAND_ORDER) - set(needed_bands.keys())

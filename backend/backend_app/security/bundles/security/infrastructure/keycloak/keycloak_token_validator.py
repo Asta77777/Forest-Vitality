@@ -30,4 +30,5 @@ class KeycloakTokenValidator(TokenValidator):
             return claims
 
         except Exception as exc:
+            # print(f"❌ DEBUG: Token validation failed: {exc}") # Optional: keep console print
             raise AuthenticationError(str(exc)) from exc

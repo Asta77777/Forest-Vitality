@@ -11,6 +11,7 @@ from backend_app.controllers.save_log_controller import router as save_log_route
 from backend_app.controllers.sentinel_controller import router as sentinel_router
 from backend_app.controllers.municipality_controller import router as municipality_router
 from backend_app.controllers.analysis_controller import router as analysis_router
+from backend_app.controllers.chat_controller import router as chat_router
 from backend_app.repositories.opensearch_repository import get_client
 from backend_app.security.bundles.security.domain.exceptions import (
     AuthenticationError,
@@ -26,10 +27,10 @@ class TokenRequest(BaseModel):
     username: str
     password: str
 
-# Configure CORS
+# Configure CORS - Allow frontend on port 5173
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:8000"],
+    allow_origins=["http://localhost:5173", "http://localhost:8000"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -41,6 +42,7 @@ app.include_router(save_log_router)
 app.include_router(sentinel_router)
 app.include_router(municipality_router)
 app.include_router(analysis_router)
+app.include_router(chat_router)
 
 
 
@@ -101,6 +103,7 @@ def os_health():
 async def authentication_exception_handler(
     request: Request, exc: AuthenticationError
 ):
+    print(f"❌ AUTHENTICATION ERROR: {str(exc)}")
     return JSONResponse(
         status_code=401,
         content={"detail": str(exc)},

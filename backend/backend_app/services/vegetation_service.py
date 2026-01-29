@@ -1,8 +1,15 @@
 import os
+import re
+import boto3
 import rasterio
+import numpy as np
 from rasterio.session import AWSSession
 from rasterio.enums import Resampling
-from backend_app.repositories.scene_repository import get_scene_by_id
+from typing import Dict, Any, Optional, List
+
+from backend_app.repositories.scene_repository import SceneRepository, get_scene_by_id
+from backend_app.services.band_name_service import clean_band_name
+from backend_app.services.band_fetch_service import get_s3_client, BUCKET_NAME, generate_scene_path
 from backend_app.formulas.vegetation_formulas import (
     calculate_ndvi,
     calculate_evi,
@@ -10,50 +17,96 @@ from backend_app.formulas.vegetation_formulas import (
     calculate_ndmi,
 )
 
+# Robust mapping with fallbacks
 BAND_MAP = {
-    "red": "B04",
-    "green": "B03",
-    "blue": "B02",
-    "nir": "B08",
-    "swir": "B11"
+    "red": ["B04"],
+    "green": ["B03"],
+    "blue": ["B02"],
+    "nir": ["B8A", "B08"],  # Try B8A (narrow NIR) first, fallback to B08 (standard NIR)
+    "swir": ["B11"]
 }
 
 def get_raster_path(band_info: dict) -> str:
     """Determine the correct path for Rasterio (Local or S3 VSI)."""
-    # Priority 1: Local Path (fastest)
     if band_info.get("local_path") and os.path.exists(band_info["local_path"]):
         return band_info["local_path"]
     
-    # Priority 2: S3 Path (Cloud Optimized)
     s3_path = band_info.get("s3_path")
     if s3_path:
-        # If it's already a VSIS3 path, return as is
         if s3_path.startswith("/vsis3/"):
             return s3_path
-        
-        # If it's a full S3 URI, convert it
         if s3_path.startswith("s3://"):
              return s3_path.replace("s3://", "/vsis3/")
-             
-        # If it's just a key (relative path), assume it's in the default bucket
         bucket = os.getenv("MINIO_BUCKET", "forest-vitality")
         return f"/vsis3/{bucket}/{s3_path}"
     
     return None
 
-def load_band(path, target_shape=None):
-    """Load a band from a local or virtual path with optional resampling."""
+def discover_bands_in_minio(scene_id: str) -> Dict[str, str]:
+    """
+    Heuristically search MinIO for bands if metadata is missing.
+    Matches Hive structure: {TILE}/{YEAR}/{MONTH}/{DAY}/...
+    """
+    s3 = get_s3_client()
+    found_paths = {}
+    
+    # 1. Predict base directory from scene ID
+    try:
+        # T32UNC_20260120T102341 -> 32UNC/2026/01/20/
+        date_match = re.search(r'_(\d{4})(\d{2})(\d{2})T', scene_id)
+        tile_match = re.search(r'_T(\d{2}[A-Z]{3})_', scene_id)
+        
+        if not date_match or not tile_match:
+            return {}
+            
+        year, month, day = date_match.groups()
+        tile_id = tile_match.group(1)
+        base_prefix = f"{tile_id}/{year}/{month}/" # Scan entire month for date mismatches
+        
+        print(f"[DEBUG] Scanning MinIO month folder: {base_prefix}")
+        response = s3.list_objects_v2(Bucket=BUCKET_NAME, Prefix=base_prefix)
+        
+        if 'Contents' not in response:
+            return {}
+
+        # Look for multi-band COG first
+        for obj in response['Contents']:
+            key = obj['Key']
+            if key.endswith("scene.tif"):
+                print(f"[DEBUG] Found self-healing COG: {key}")
+                return {"_cog": key}
+        
+        # Look for individual bands
+        for obj in response['Contents']:
+            key = obj['Key']
+            filename = os.path.basename(key)
+            # Match B01.tif, B02.jp2, etc.
+            match = re.search(r'(B[0-9]{2}|B8A)\.(tif|jp2|tiff)', filename, re.IGNORECASE)
+            if match:
+                band_name = match.group(1).upper()
+                # Check for day match in path to avoid mixing scenes
+                if f"/{day}/" in key or f"/{int(day)}/" in key:
+                    found_paths[band_name] = key
+                elif not found_paths.get(band_name): # Fallback to any folder in month if day missing
+                    found_paths[band_name] = key
+
+    except Exception as e:
+        print(f"[WARN] MinIO discovery failed: {e}")
+        
+    return found_paths
+
+def load_band(path, target_shape=None, band_idx=1):
+    """Load a specific band from a local or virtual path with optional resampling."""
     if not path:
         raise ValueError("Band path is missing")
     
-    # Configure environment for MinIO (HTTP, no VHost)
+    # Configure environment
     os.environ['AWS_S3_ENDPOINT'] = os.getenv("MINIO_ENDPOINT", "localhost:9000").replace("http://", "")
     os.environ['AWS_HTTPS'] = 'NO'
     os.environ['AWS_VIRTUAL_HOSTING'] = 'FALSE'
     os.environ['AWS_ACCESS_KEY_ID'] = os.getenv("MINIO_ACCESS_KEY")
     os.environ['AWS_SECRET_ACCESS_KEY'] = os.getenv("MINIO_SECRET_KEY")
     
-    # Configure S3 Session for Rasterio if using VSIS3
     session = AWSSession(
         aws_access_key_id=os.getenv("MINIO_ACCESS_KEY"),
         aws_secret_access_key=os.getenv("MINIO_SECRET_KEY"),
@@ -66,25 +119,18 @@ def load_band(path, target_shape=None):
             if target_shape:
                 new_height, new_width = target_shape
             else:
-                # Default decimation to Establish a base scale
-                upscale_factor = 0.5 
+                upscale_factor = 0.1 # 1/10 for speed
                 new_height = int(src.height * upscale_factor)
                 new_width = int(src.width * upscale_factor)
             
             data = src.read(
-                1,
+                band_idx,
                 out_shape=(new_height, new_width),
                 resampling=Resampling.bilinear
             ).astype(float)
             
-            # Scale Sentinel-2 L2A DN to Reflectance (0-1)
             data = data / 10000.0
-            
-            # Clip to valid range [0, 1] to avoid artifacts
-            import numpy as np
             data = np.clip(data, 0, 1)
-
-            print(f"[DEBUG] Loaded {path} - Shape: {data.shape}")
             return data
 
 def get_vegetation_index(scene_id: str):
@@ -92,34 +138,65 @@ def get_vegetation_index(scene_id: str):
     if not scene:
         return {"error": "Scene not found"}
 
-    # Map bands to their respective info dicts (Handle cleaned names)
-    band_data = {b["name"].split('_')[0]: b for b in scene["bands"]}
+    repo = SceneRepository()
     
     try:
-        # Resolve paths for each required band
-        paths = {}
-        for label, code in BAND_MAP.items():
-            if code in band_data:
-                paths[label] = get_raster_path(band_data[code])
+        # 1. Resolve paths (Try OpenSearch first, then Heuristic Sync)
+        found_cog = scene.get("scene_cog_path")
+        band_paths = {}
+        
+        # Check if we need to sync
+        needs_sync = found_cog is None
+        if not needs_sync:
+            # Check if bands have paths
+            existing_bands = {clean_band_name(b["name"]): b.get("s3_path") for b in scene["bands"]}
+            if not any(existing_bands.values()):
+                needs_sync = True
+
+        if needs_sync:
+            print(f"[INFO] Metadata out of sync for {scene_id}. Probing MinIO...")
+            discovery = discover_bands_in_minio(scene_id)
+            
+            if "_cog" in discovery:
+                found_cog = discovery["_cog"]
+                repo.update_scene_cog_path(scene_id, found_cog)
+            elif discovery:
+                # Update OpenSearch for future calls
+                for b_name, s3_key in discovery.items():
+                    repo.update_band_s3_path(scene_id, b_name, s3_key)
+                # Refresh scene data
+                scene = get_scene_by_id(scene_id)
             else:
-                # Check for alternatives or suffixes (backward compatibility during migration)
-                # But prioritizing clean names
-                paths[label] = None
+                return {"error": "No data found in MinIO for this scene. Please ingest it first."}
 
-        # Check for missing critical bands
-        for label, path in paths.items():
-            if not path:
-                return {"error": f"Band {BAND_MAP[label]} ({label}) missing or path not set"}
+        # 2. Loading Phase
+        if found_cog:
+            path = get_raster_path({"s3_path": found_cog})
+            # Multi-band COG indices: B02=1, B03=2, B04=3, B8A=4, B11=5
+            blue = load_band(path, band_idx=1)
+            target_shape = blue.shape
+            green = load_band(path, target_shape=target_shape, band_idx=2)
+            red = load_band(path, target_shape=target_shape, band_idx=3)
+            nir = load_band(path, target_shape=target_shape, band_idx=4)
+            swir = load_band(path, target_shape=target_shape, band_idx=5)
+        else:
+            band_data = {clean_band_name(b["name"]): b for b in scene["bands"]}
+            paths = {}
+            for label, codes in BAND_MAP.items():
+                # Try codes in order (e.g., B8A then B08)
+                for code in codes:
+                    if code in band_data and band_data[code].get("s3_path"):
+                        paths[label] = get_raster_path(band_data[code])
+                        break
+                if not paths.get(label):
+                    return {"error": f"Required band for {label} (tried {codes}) missing in MinIO."}
 
-        # Load red band first to establish the reference shape
-        red = load_band(paths["red"])
-        target_shape = red.shape
-
-        # Load all other bands using the red band's shape (Auto-resampling happens here)
-        nir = load_band(paths["nir"], target_shape=target_shape)
-        blue = load_band(paths["blue"], target_shape=target_shape)
-        green = load_band(paths["green"], target_shape=target_shape)
-        swir = load_band(paths["swir"], target_shape=target_shape)
+            red = load_band(paths["red"])
+            target_shape = red.shape
+            nir = load_band(paths["nir"], target_shape=target_shape)
+            blue = load_band(paths["blue"], target_shape=target_shape)
+            green = load_band(paths["green"], target_shape=target_shape)
+            swir = load_band(paths["swir"], target_shape=target_shape)
 
         return {
             "ndvi": calculate_ndvi(nir, red),
@@ -128,4 +205,7 @@ def get_vegetation_index(scene_id: str):
             "ndmi": calculate_ndmi(swir, nir),
         }
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         return {"error": f"Raster processing error: {str(e)}"}
+

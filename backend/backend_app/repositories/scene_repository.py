@@ -46,6 +46,15 @@ class SceneRepository:
             body=scene.model_dump()
         )
 
+    def get_by_id(self, scene_id: str) -> Optional[Dict[str, Any]]:
+        """Retrieve a scene by its ID from OpenSearch."""
+        try:
+            response = self.client.get(index=SCENE_INDEX, id=scene_id)
+            return response["_source"]
+        except Exception:
+            return None
+
+
     def update_band_s3_path(self, scene_id: str, band_name: str, s3_path: str):
         """Update the S3 path for a specific band after upload to MinIO."""
         script = {
@@ -90,11 +99,24 @@ class SceneRepository:
         Search for scenes that intersect with the given GeoJSON geometry.
         Optionally filter by date range and cloud coverage.
         """
+        # Convert BBox list to OpenSearch envelope if needed
+        shape_query = geometry
+        if isinstance(geometry, list) and len(geometry) == 4:
+            # BBox: [min_lon, min_lat, max_lon, max_lat]
+            # Envelope: [[minLon, maxLat], [maxLon, minLat]] (TopLeft, BottomRight)
+            shape_query = {
+                "type": "envelope",
+                "coordinates": [
+                    [geometry[0], geometry[3]], # Top Left
+                    [geometry[2], geometry[1]]  # Bottom Right
+                ]
+            }
+
         must_clauses = [
             {
                 "geo_shape": {
                     "footprint": {
-                        "shape": geometry,
+                        "shape": shape_query,
                         "relation": "intersects"
                     }
                 }
@@ -118,3 +140,20 @@ class SceneRepository:
         )
         
         return [hit["_source"] for hit in response["hits"]["hits"]]
+
+
+# --- Module-level helper functions ---
+
+_repo_instance = None
+
+def _get_repo() -> SceneRepository:
+    global _repo_instance
+    if _repo_instance is None:
+        _repo_instance = SceneRepository()
+    return _repo_instance
+
+def get_scene_by_id(scene_id: str) -> Optional[Dict[str, Any]]:
+    """Get a scene by its ID. Returns None if not found."""
+    repo = _get_repo()
+    return repo.get_by_id(scene_id)
+
