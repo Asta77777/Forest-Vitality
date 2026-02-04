@@ -2,6 +2,7 @@
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from '../components/layout/Sidebar';
 import { Topbar } from '../components/layout/Topbar';
+import { ChatWidget } from '../components/ai/ChatWidget';
 import './MainLayout.css';
 
 export const MainLayout = () => {
@@ -14,6 +15,7 @@ export const MainLayout = () => {
                     <Outlet />
                 </main>
             </div>
+            <ChatWidget />
         </div>
     );
 };

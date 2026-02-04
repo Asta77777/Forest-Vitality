@@ -67,3 +67,21 @@ class CopernicusAPIClient:
         scene_count = len(result.get('features', []))
         print(f"[INFO] 🛰️  Copernicus API returned {scene_count} scenes")
         return result
+
+    def search_by_id(self, product_id: str):
+        """Search for a specific scene by its Product ID (STAC ID)."""
+        headers = {
+            "Authorization": f"Bearer {self.token}",
+            "Content-Type": "application/json"
+        }
+        payload = {
+            "collections": ["sentinel-2-l2a", "sentinel-2-l1c"],
+            "ids": [product_id]
+        }
+        
+        response = requests.post(SEARCH_URL, json=payload, headers=headers)
+        if response.status_code != 200:
+            print(f"[ERROR] Copernicus API ID search failed: {response.status_code}")
+            return None
+            
+        return response.json()

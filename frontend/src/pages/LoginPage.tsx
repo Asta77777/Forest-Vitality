@@ -1,14 +1,37 @@
 // Login Page Component
+import { Navigate, Link } from 'react-router-dom';
 import { useAuth } from '../hooks';
+import { ROUTES } from '../constants/routes';
 import './LoginPage.css';
 
 const LoginPage = () => {
-    const { login, isLoading, error, isAuthenticated } = useAuth();
+    const { login, logout, isLoading, error, isAuthenticated, user } = useAuth();
 
-    // If already authenticated, just don't show login form
-    // (AuthGuard / routes should handle redirect)
+    // If already authenticated, give user choice (prevents loops)
     if (isAuthenticated) {
-        return null;
+        return (
+            <div className="login-page">
+                <div className="login-container">
+                    <div className="login-card" style={{ textAlign: 'center', padding: '2rem' }}>
+                        <div className="login-logo">
+                            <span className="logo-icon">🌲</span>
+                        </div>
+                        <h3>Willkommen zurück!</h3>
+                        <p style={{ margin: '1rem 0' }}>
+                            Du bist bereits angemeldet als <strong>{user?.name || 'Benutzer'}</strong>.
+                        </p>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1.5rem' }}>
+                            <Link to={ROUTES.DASHBOARD} className="btn btn-primary">
+                                Zum Dashboard
+                            </Link>
+                            <button onClick={logout} className="btn btn-secondary">
+                                Abmelden / Konto wechseln
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
     }
 
     const handleKeycloakLogin = async () => {
