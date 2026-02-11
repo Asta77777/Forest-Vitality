@@ -36,6 +36,8 @@ interface MapViewProps {
   selectedGeometry?: GeoJSON.Geometry | GeoJSON.GeometryCollection | null;
   /** New: Name for tooltip */
   selectedRegionName?: string;
+  /** Overlay opacity 0-1, default 0.9 */
+  overlayOpacity?: number;
 }
 
 export const MapView = ({
@@ -47,6 +49,7 @@ export const MapView = ({
   selectedBbox,
   selectedGeometry,
   selectedRegionName,
+  overlayOpacity = 0.9,
 }: MapViewProps) => {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -501,6 +504,22 @@ export const MapView = ({
     });
 
   }, [analysisOverlay, analysisOverlays, selectedGeometry]);
+
+  // Update overlay opacity dynamically (only tile layers, not region borders)
+  useEffect(() => {
+    const overlayLayer = overlayLayerRef.current;
+    if (!overlayLayer) return;
+
+    overlayLayer.eachLayer((layer: any) => {
+      if (layer.setOpacity) {
+        // Standard TileLayer
+        layer.setOpacity(overlayOpacity);
+      } else if (layer._container) {
+        // Custom canvas GridLayer (ClippedTileLayer)
+        layer._container.style.opacity = String(overlayOpacity);
+      }
+    });
+  }, [overlayOpacity]);
 
   return (
     <div className="map-view-container">

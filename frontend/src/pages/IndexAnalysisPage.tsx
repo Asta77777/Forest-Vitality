@@ -27,6 +27,7 @@ const IndexAnalysisPage = () => {
     const { user } = useAuth();
 
     const [selectedIndex, setSelectedIndex] = useState<VegetationIndex>(VegetationIndex.NDVI);
+    const [overlayOpacity, setOverlayOpacity] = useState(0.9);
     // Single date instead of range (cleaner for single-scene analysis)
     const [analysisDate, setAnalysisDate] = useState(() => {
         const date = new Date();
@@ -155,6 +156,8 @@ const IndexAnalysisPage = () => {
                             <span className="date-hint">Wähle einen Tag mit guter Satellitenabdeckung</span>
                         </div>
 
+
+
                         {/* Run Button */}
                         <RunAnalysisButton
                             onClick={handleRunAnalysis}
@@ -181,12 +184,15 @@ const IndexAnalysisPage = () => {
                     selectedRegionName={selectedRegion?.name}
                     analysisOverlay={null}
                     analysisOverlays={regionResults.filter(r => r.indexType === selectedIndex)}
+                    overlayOpacity={overlayOpacity}
                 />
 
                 {regionResults.length > 0 && (
                     <IndexLegend
                         indexType={selectedIndex}
                         indexInfo={INDEX_INFO[selectedIndex]}
+                        opacity={overlayOpacity}
+                        onOpacityChange={setOverlayOpacity}
                     />
                 )}
             </div>
