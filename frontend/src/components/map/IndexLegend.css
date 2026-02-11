@@ -2,7 +2,7 @@
 .index-legend {
     position: absolute;
     bottom: 1.5rem;
-    right: 3rem;
+    right: 1rem;
     background: var(--bg-secondary);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);

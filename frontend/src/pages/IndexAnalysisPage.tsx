@@ -33,7 +33,6 @@ const IndexAnalysisPage = () => {
         date.setDate(date.getDate() - 7); // Default: 1 week ago (more likely to have clear imagery)
         return date.toISOString().split('T')[0];
     });
-    const [resultsOpen, setResultsOpen] = useState(false);
 
     // Check if user can run analysis
     const userCanAnalyze = canAnalyze(user);
@@ -41,7 +40,6 @@ const IndexAnalysisPage = () => {
     // Get region ID for analysis results (use region name as ID for now)
     const regionId = selectedRegion ? `${selectedRegion.type}-${selectedRegion.name}` : null;
     const regionResults = regionId ? getResultsByRegion(regionId) : [];
-    const latestResult = regionResults[0];
 
     const handleRunAnalysis = async () => {
         if (!selectedRegion || !selectedRegion.bbox) return;
@@ -108,9 +106,6 @@ const IndexAnalysisPage = () => {
                 console.warn(`[Analysis] Failed to load sub-region ${i + 1}`, e);
                 // Continue with next region
             }
-
-            // Removed artificial delay for performance
-            // await new Promise(r => setTimeout(r, 0)); 
         }
     };
 
@@ -184,92 +179,16 @@ const IndexAnalysisPage = () => {
                     selectedBbox={selectedRegion?.bbox}
                     selectedGeometry={selectedGeometry}
                     selectedRegionName={selectedRegion?.name}
-                    analysisOverlay={null} // Deprecated for multi-results, or use latest
-                    analysisOverlays={regionResults} // Pass ALL results for this region
+                    analysisOverlay={null}
+                    analysisOverlays={regionResults.filter(r => r.indexType === selectedIndex)}
                 />
 
-                {latestResult && resultsOpen && (
+                {regionResults.length > 0 && (
                     <IndexLegend
-                        indexType={latestResult.indexType}
-                        indexInfo={INDEX_INFO[latestResult.indexType]}
+                        indexType={selectedIndex}
+                        indexInfo={INDEX_INFO[selectedIndex]}
                     />
                 )}
-
-                {/* Toggle Button for Results Panel */}
-                <button
-                    className={`results-toggle ${resultsOpen ? 'open' : ''}`}
-                    onClick={() => setResultsOpen(!resultsOpen)}
-                    title={resultsOpen ? 'Ergebnisse ausblenden' : 'Ergebnisse einblenden'}
-                >
-                    <span className="toggle-icon">{resultsOpen ? '→' : '←'}</span>
-                    <span className="toggle-label">Ergebnisse</span>
-                    {regionResults.length > 0 && (
-                        <span className="toggle-count">{regionResults.length}</span>
-                    )}
-                </button>
-            </div>
-
-            {/* Right Sidebar - Results (Collapsible) */}
-            <div className={`results-sidebar ${resultsOpen ? 'open' : 'closed'}`}>
-                <div className="results-sidebar-content">
-                    <h3 className="sidebar-title">📊 Ergebnisse</h3>
-
-                    {regionResults.length === 0 ? (
-                        <div className="empty-results">
-                            <span className="empty-icon">📋</span>
-                            <p>
-                                {selectedRegion
-                                    ? 'Noch keine Analysen'
-                                    : 'Wähle eine Region'}
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="results-list">
-                            {regionResults.map((result, index) => (
-                                <div
-                                    key={result.id}
-                                    className={`result-card ${index === 0 ? 'result-card--latest' : ''}`}
-                                >
-                                    <div className="result-card-header">
-                                        <span className="result-index-badge">
-                                            {result.indexType}
-                                        </span>
-                                        {index === 0 && (
-                                            <span className="latest-badge">Neu</span>
-                                        )}
-                                    </div>
-
-                                    <div className="result-date">
-                                        {new Date(result.createdAt).toLocaleDateString('de-DE', {
-                                            day: '2-digit',
-                                            month: 'short',
-                                            year: 'numeric'
-                                        })}
-                                    </div>
-
-                                    <div className="result-stats-grid">
-                                        <div className="stat-box">
-                                            <span className="stat-value">{result.stats.mean.toFixed(3)}</span>
-                                            <span className="stat-label">Ø</span>
-                                        </div>
-                                        <div className="stat-box">
-                                            <span className="stat-value">{result.stats.min.toFixed(3)}</span>
-                                            <span className="stat-label">Min</span>
-                                        </div>
-                                        <div className="stat-box">
-                                            <span className="stat-value">{result.stats.max.toFixed(3)}</span>
-                                            <span className="stat-label">Max</span>
-                                        </div>
-                                        <div className="stat-box">
-                                            <span className="stat-value">{result.stats.stdDev.toFixed(3)}</span>
-                                            <span className="stat-label">σ</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
             </div>
         </div>
     );
