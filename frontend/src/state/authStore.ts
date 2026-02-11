@@ -120,13 +120,17 @@ export const useAuthStore = create<AuthStore>()(
  * Get the current auth token (for use in httpClient interceptors)
  */
 export function getAuthToken(): string | null {
-    return useAuthStore.getState().token;
+    const token = useAuthStore.getState().token;
+    if (token) return token;
+    // Fallback for SecurityService (non-synced state)
+    return localStorage.getItem('vf_access_token');
 }
 
 /**
  * Clear auth state (for use in httpClient 401 handler)
  */
 export function clearAuth(): void {
+    localStorage.removeItem('vf_access_token');
     useAuthStore.getState().logout();
 }
 

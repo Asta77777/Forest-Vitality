@@ -29,7 +29,7 @@ import { parseApiError, logApiError, type AppError } from '../utils/apiErrors';
 // Constants
 // ---------------------------------------------------------------------------
 
-const REQUEST_TIMEOUT = 30000; // 30 seconds
+const REQUEST_TIMEOUT = 300000; // 5 minutes (for satellite ingestion)
 
 // ---------------------------------------------------------------------------
 // Routes Configuration

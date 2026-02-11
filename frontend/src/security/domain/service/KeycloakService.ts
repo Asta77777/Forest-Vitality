@@ -17,7 +17,7 @@ export class KeycloakService {
   }
 
   // === TOKEN EXCHANGE ===
-  async exchangeCodeForToken(code: string): Promise<string> {
+  async exchangeCodeForToken(code: string): Promise<{ accessToken: string; refreshToken?: string }> {
     const { baseUrl, realm, clientId, redirectUri } = SecurityConfig.keycloak;
 
     const tokenUrl = `${baseUrl}/realms/${realm}/protocol/openid-connect/token`;
@@ -83,7 +83,38 @@ export class KeycloakService {
 
     console.log("[Keycloak] Token exchange succeeded ✅");
 
-    return accessToken;
+    return {
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token
+    };
+  }
+
+  // === TOKEN REFRESH ===
+  async refreshAccessToken(refreshToken: string): Promise<{ accessToken: string; refreshToken?: string }> {
+    const { baseUrl, realm, clientId } = SecurityConfig.keycloak;
+    const tokenUrl = `${baseUrl}/realms/${realm}/protocol/openid-connect/token`;
+
+    const body = new URLSearchParams({
+      grant_type: "refresh_token",
+      client_id: clientId,
+      refresh_token: refreshToken,
+    });
+
+    const response = await fetch(tokenUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+    });
+
+    if (!response.ok) {
+      throw new Error("Failed to refresh token");
+    }
+
+    const data = await response.json();
+    return {
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token // Keycloak may rotate refresh tokens
+    };
   }
 
   // === LOGOUT REDIRECT ===

@@ -16,7 +16,7 @@ const NAV_ITEMS: NavItem[] = [
     { path: ROUTES.REGION_SELECT, label: 'Regionen', icon: '🗺️' },
     { path: ROUTES.INDEX_ANALYSIS, label: 'Analyse', icon: '📊', requiresAnalyze: true },
     { path: ROUTES.SPLIT_COMPARISON, label: 'Vergleich', icon: '⚖️', requiresAnalyze: true },
-    { path: ROUTES.AI_INSIGHTS, label: 'KI Insights', icon: '🤖', requiresAnalyze: true },
+    // KI Insights removed - now using global floating ChatWidget instead
 ];
 
 export const Sidebar = () => {

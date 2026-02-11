@@ -15,10 +15,13 @@ from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 
-# --- CONFIG (later move to env vars) ---
-ISSUER = "http://localhost:8080/realms/geo-platform"
-CLIENT_ID = "geo-platform-backend"
-JWKS_URL = (
+import os
+
+# --- CONFIG ---
+ISSUER = os.getenv("KEYCLOAK_ISSUER", "http://localhost:8080/realms/geo-platform")
+CLIENT_ID = os.getenv("KEYCLOAK_CLIENT_ID", "geo-platform-backend")
+JWKS_URL = os.getenv(
+    "KEYCLOAK_JWKS_URL", 
     "http://localhost:8080/realms/geo-platform/protocol/openid-connect/certs"
 )
 

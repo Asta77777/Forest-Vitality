@@ -380,3 +380,75 @@ def ingest_scenes_stream(
         except queue.Empty:
             # Timeout - send keepalive
             yield f"data: {json.dumps({'type': 'keepalive'})}\n\n"
+
+
+# --- Class Wrapper for compatibility with ChatAgentService ---
+
+class IngestService:
+    """
+    Class wrapper for ingestion functions.
+    Used by ChatAgentService to provide a consistent interface.
+    """
+    
+    def __init__(self):
+        self.client = CopernicusAPIClient()
+        self.repository = SceneRepository()
+    
+    def ingest_by_product_id(self, product_id: str) -> Dict[str, Any]:
+        """
+        Ingest a specific scene by its Copernicus product ID.
+        """
+        try:
+            # Get the scene from Copernicus using correct method
+            result = self.client.search_by_id(product_id)
+            
+            if not result or not result.get("features"):
+                return {"status": "error", "message": f"Product {product_id} not found in Copernicus"}
+            
+            # Use the first match
+            feature = result["features"][0]
+            
+            # Convert and process
+            scene = convert_raw_to_scene_metadata(feature)
+            
+            # Ensure it's stored
+            self.repository.store_scene(scene)
+            
+            # Extract band URLs for processing
+            band_urls = {
+                band.name: band.href
+                for band in scene.bands
+                if band.name in REQUIRED_BANDS
+            }
+            
+            # Process bands correctly using band_urls and token
+            result = process_scene_bands(
+                band_urls=band_urls,
+                token=self.client.token,
+                scene_id=scene.id
+            )
+            
+            if result.get("error"):
+                return {"status": "error", "message": result["error"]}
+                
+            # PERSIST the COG path in repository so analysis can find it
+            cog_path = result.get("scene_path")
+            if cog_path:
+                # Remove s3://bucket/ prefix for repository storage consistency if needed
+                # However, SceneRepository usage expects relative or full path?
+                # Let's check SceneRepository.update_scene_cog_path
+                self.repository.update_scene_cog_path(scene.id, cog_path)
+            
+            return {"status": "success", "scene_id": scene.id}
+            
+        except Exception as e:
+            return {"status": "error", "message": str(e)}
+
+    def ingest_by_bbox(
+        self, 
+        bbox: Tuple[float, float, float, float],
+        from_date: str,
+        to_date: str
+    ) -> Dict[str, Any]:
+        """Wrapper for the tile-centric ingestion."""
+        return ingest_by_tiles(bbox, from_date, to_date)

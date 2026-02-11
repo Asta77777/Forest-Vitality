@@ -9,7 +9,6 @@ const PAGE_TITLES: Record<string, string> = {
     '/dashboard/region': 'Regionen verwalten',
     '/dashboard/analysis': 'Index-Analyse',
     '/dashboard/compare': 'Vergleichsansicht',
-    '/insights': 'KI Insights',
 };
 
 export const Topbar = () => {
