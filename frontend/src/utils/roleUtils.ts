@@ -29,7 +29,7 @@ export const isAdmin = (user: User | null): boolean => {
  */
 export const isForestAnalyst = (user: User | null): boolean => {
   return hasAnyRole(user, [
-    'FOREST_ANALYST', 
+    'FOREST_ANALYST',
     'forest-analyst',   // With dash
     'forest_analyst',   // With underscore (YOUR KEYCLOAK ROLE)
     'Forest analyzer',  // Typo version
@@ -44,7 +44,7 @@ export const isForestAnalyst = (user: User | null): boolean => {
  */
 export const isDataManager = (user: User | null): boolean => {
   return hasAnyRole(user, [
-    'DATA_MANAGER', 
+    'DATA_MANAGER',
     'data-manager',     // With dash
     'data_manager',     // With underscore (YOUR KEYCLOAK ROLE)
     'Data Manager',     // Title case with space
@@ -65,13 +65,13 @@ export const isViewer = (user: User | null): boolean => {
  */
 export const getPrimaryRole = (user: User | null): string => {
   if (!user || !user.roles || user.roles.length === 0) return 'User';
-  
+
   // Priority order
   if (isAdmin(user)) return 'Administrator';
   if (isDataManager(user)) return 'Datenverwalter';
   if (isForestAnalyst(user)) return 'Waldanalyst';
   if (isViewer(user)) return 'Betrachter';
-  
+
   // Return first role if no match
   return user.roles[0];
 };

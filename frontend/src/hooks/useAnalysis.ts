@@ -1,97 +1,178 @@
-// Analysis Hook - Mock Implementation
-// TODO: F2 should replace with React Query implementation
-
-import { useState, useCallback } from 'react';
+// Analysis Hook - Real Implementation via SSE
+import { useState, useCallback, useRef } from 'react';
 import type { AnalysisRequest, AnalysisResult, AnalysisJob } from '../types/vitality';
 import { AnalysisStatus, VegetationIndex } from '../types/vitality';
-
-// Mock analysis results
-const MOCK_RESULTS: AnalysisResult[] = [
-    {
-        id: 'analysis-1',
-        regionId: 'region-1',
-        indexType: VegetationIndex.NDVI,
-        startDate: '2024-06-01',
-        endDate: '2024-06-30',
-        stats: { min: 0.12, max: 0.89, mean: 0.65, median: 0.68, stdDev: 0.15 },
-        createdAt: '2024-07-01T10:00:00Z',
-        status: AnalysisStatus.COMPLETED,
-    },
-    {
-        id: 'analysis-2',
-        regionId: 'region-2',
-        indexType: VegetationIndex.NDMI,
-        startDate: '2024-05-01',
-        endDate: '2024-05-31',
-        stats: { min: -0.2, max: 0.75, mean: 0.42, median: 0.45, stdDev: 0.18 },
-        createdAt: '2024-06-05T14:30:00Z',
-        status: AnalysisStatus.COMPLETED,
-    },
-];
+import { ingestScenesStream } from '../api/ingestApi';
+import type { SSEParsedEvent } from '../utils/sseUtil';
 
 interface UseAnalysisReturn {
     results: AnalysisResult[];
     currentJob: AnalysisJob | null;
     isLoading: boolean;
     error: string | null;
-    runAnalysis: (request: AnalysisRequest) => Promise<AnalysisJob>;
+    runAnalysis: (request: AnalysisRequest, options?: { append?: boolean }) => Promise<void>;
     getResultsByRegion: (regionId: string) => AnalysisResult[];
     getResultById: (analysisId: string) => AnalysisResult | undefined;
+    cancelAnalysis: () => void;
 }
 
 export const useAnalysis = (): UseAnalysisReturn => {
-    const [results, setResults] = useState<AnalysisResult[]>(MOCK_RESULTS);
+    const [results, setResults] = useState<AnalysisResult[]>([]);
     const [currentJob, setCurrentJob] = useState<AnalysisJob | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const runAnalysis = useCallback(async (request: AnalysisRequest): Promise<AnalysisJob> => {
+    const abortControllerRef = useRef<AbortController | null>(null);
+    const scenesRef = useRef<any[]>([]); // Temp store for scenes during ingestion
+
+    const cancelAnalysis = useCallback(() => {
+        if (abortControllerRef.current) {
+            abortControllerRef.current.abort();
+            abortControllerRef.current = null;
+        }
+        setIsLoading(false);
+        setCurrentJob(prev => prev ? { ...prev, status: AnalysisStatus.FAILED } : null);
+    }, []);
+
+    const runAnalysis = useCallback(async (request: AnalysisRequest, options: { append?: boolean } = {}): Promise<void> => {
+        // Only cancel if NOT appending (start fresh)
+        if (!options.append) {
+            cancelAnalysis();
+            scenesRef.current = []; // Clear scenes only for new job
+        } else {
+            scenesRef.current = []; // Clear scenes for THIS sub-job
+        }
+
         setIsLoading(true);
         setError(null);
 
         const jobId = `job-${Date.now()}`;
+
+        // Initial Job State
         const job: AnalysisJob = {
             jobId,
             status: AnalysisStatus.PENDING,
             progress: 0,
         };
-
         setCurrentJob(job);
 
-        // Simulate job progress
-        for (let progress = 0; progress <= 100; progress += 20) {
-            await new Promise((resolve) => setTimeout(resolve, 400));
-            setCurrentJob({
-                ...job,
-                status: progress < 100 ? AnalysisStatus.PROCESSING : AnalysisStatus.COMPLETED,
-                progress,
-            });
+        // Convert request to ingest params
+        // Use the bbox passed in the request (from selectedRegion)
+        if (!request.bbox) {
+            setError('Keine BBox verfügbar - bitte Region auswählen');
+            setIsLoading(false);
+            return;
         }
 
-        // Create mock result
-        const newResult: AnalysisResult = {
-            id: `analysis-${Date.now()}`,
-            regionId: request.regionId,
-            indexType: request.indexType,
-            startDate: request.startDate,
-            endDate: request.endDate,
-            stats: {
-                min: Math.random() * 0.3 - 0.1,
-                max: 0.7 + Math.random() * 0.3,
-                mean: 0.4 + Math.random() * 0.3,
-                median: 0.45 + Math.random() * 0.25,
-                stdDev: 0.1 + Math.random() * 0.15,
-            },
-            createdAt: new Date().toISOString(),
-            status: AnalysisStatus.COMPLETED,
-        };
+        const bbox = request.bbox;
+        console.log('[Analysis] Using bbox:', bbox, 'for date:', request.startDate);
 
-        setResults((prev) => [newResult, ...prev]);
-        setCurrentJob({ ...job, status: AnalysisStatus.COMPLETED, progress: 100, result: newResult });
-        setIsLoading(false);
+        try {
+            const controller = ingestScenesStream(
+                {
+                    bbox: bbox,
+                    from_date: request.startDate,
+                    to_date: request.endDate,
+                },
+                {
+                    onMessage: (event: SSEParsedEvent) => {
+                        const { type, ...payload } = event;
 
-        return { ...job, status: AnalysisStatus.COMPLETED, progress: 100, result: newResult };
-    }, []);
+                        let progress = 0;
+                        let status = AnalysisStatus.PROCESSING;
+
+                        // Identify event types (mapped from backend)
+                        if (type === 'start') {
+                            progress = 1;
+                        } else if (type === 'download_progress') {
+                            // payload: { scene_bytes, total_bytes }
+                            // Map bytes to 10-90% range
+                            // const pct = (payload.scene_bytes / (payload.total_bytes || 1)) * 100;
+                            // progress = 10 + (pct * 0.8);
+                            // Simple progress increment
+                            progress = Math.min(90, (currentJob?.progress || 0) + 1);
+                        } else if (type === 'scene_complete') {
+                            // payload: { scene_id, scene_path, ... }
+                            scenesRef.current.push(payload);
+                            progress = Math.min(95, (currentJob?.progress || 0) + 5);
+                        } else if (type === 'complete') {
+                            progress = 100;
+                            status = AnalysisStatus.COMPLETED;
+
+                            // Collect ALL unique scene paths from ingested scenes
+                            const allScenePaths = scenesRef.current
+                                .map(s => s.scene_path)
+                                .filter((path): path is string => !!path);
+
+                            // Deduplicate paths (in case same tile appears multiple times)
+                            const uniquePaths = [...new Set(allScenePaths)];
+
+                            console.log('[Analysis] Collected scene paths:', uniquePaths.length);
+
+                            const finalResult: AnalysisResult = {
+                                id: `analysis-${Date.now()}`,
+                                regionId: request.regionId,
+                                indexType: request.indexType,
+                                startDate: request.startDate,
+                                endDate: request.endDate,
+                                stats: {
+                                    min: 0, max: 1, mean: 0.5, median: 0.5, stdDev: 0.1
+                                    // Placeholder stats
+                                },
+                                scenePath: uniquePaths[0], // First path for backward compat
+                                scenePaths: uniquePaths,    // All paths for multi-tile
+                                createdAt: new Date().toISOString(),
+                                status: AnalysisStatus.COMPLETED,
+                                geometry: request.geometry, // Pass through geometry
+                            };
+
+                            setResults(prev => [finalResult, ...prev]);
+                            setCurrentJob(prev => prev ? { ...prev, status, progress: 100, result: finalResult } : null);
+                            setIsLoading(false);
+                            abortControllerRef.current = null;
+                            return; // Done
+                        } else if (type === 'error') {
+                            setError(typeof payload === 'string' ? payload : JSON.stringify(payload));
+                            status = AnalysisStatus.FAILED;
+                            setCurrentJob(prev => prev ? { ...prev, status } : null);
+                            setIsLoading(false);
+                            return;
+                        }
+
+                        // Update Job State
+                        setCurrentJob(prev => {
+                            if (!prev) return null;
+                            return {
+                                ...prev,
+                                status,
+                                progress: Math.max(prev.progress, progress)
+                            };
+                        });
+                    },
+                    onError: (err) => {
+                        console.error('SSE Error:', err);
+                        setError(err.message || 'Stream connection failed');
+                        setCurrentJob(prev => prev ? { ...prev, status: AnalysisStatus.FAILED } : null);
+                        setIsLoading(false);
+                    },
+                    onClose: () => {
+                        // If closed without 'complete' event
+                        if (isLoading) {
+                            // Consider it finished or failed?
+                            // Usually 'complete' event handles the finish.
+                            // If we get here it might be network close.
+                        }
+                    }
+                }
+            );
+
+            abortControllerRef.current = controller;
+
+        } catch (e: any) {
+            setError(e.message);
+            setIsLoading(false);
+        }
+    }, [cancelAnalysis, currentJob, isLoading]); // Careful with dependencies
 
     const getResultsByRegion = useCallback(
         (regionId: string): AnalysisResult[] => {
@@ -115,5 +196,6 @@ export const useAnalysis = (): UseAnalysisReturn => {
         runAnalysis,
         getResultsByRegion,
         getResultById,
+        cancelAnalysis
     };
 };

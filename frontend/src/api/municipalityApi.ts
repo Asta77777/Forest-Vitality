@@ -11,7 +11,13 @@
 
 import { httpClient } from './httpClient';
 import { API_ENDPOINTS } from '../constants/api';
-import type { MunicipalityDetails, MunicipalityLookupParams } from '../types/api';
+import type {
+    MunicipalityDetails,
+    MunicipalityLookupParams,
+    RegionSearchResponse,
+    RegionGeometryResponse,
+    RegionItem
+} from '../types/api';
 
 // ---------------------------------------------------------------------------
 // API Functions
@@ -82,4 +88,56 @@ export function getMunicipalityCenter(
 
     const [minLon, minLat, maxLon, maxLat] = municipality.bbox;
     return [(minLon + maxLon) / 2, (minLat + maxLat) / 2];
+}
+
+// ---------------------------------------------------------------------------
+// Region Search Functions
+// ---------------------------------------------------------------------------
+
+/**
+ * Search regions hierarchically across Bundesland, Bezirk, and Kreis levels.
+ * 
+ * @param query - Search query string (optional)
+ * @param limit - Maximum results per category (default 20)
+ * @returns Grouped search results
+ */
+export async function searchRegions(
+    query?: string,
+    limit: number = 20
+): Promise<RegionSearchResponse> {
+    const response = await httpClient.get<RegionSearchResponse>(
+        API_ENDPOINTS.MUNICIPALITY.REGIONS,
+        {
+            params: {
+                search: query || undefined,
+                limit
+            }
+        }
+    );
+
+    return response.data;
+}
+
+/**
+ * Get the geometry (polygon) for a specific region.
+ * 
+ * @param region - The region item to get geometry for
+ * @returns GeoJSON geometry
+ */
+export async function getRegionGeometry(
+    region: RegionItem
+): Promise<RegionGeometryResponse> {
+    const response = await httpClient.get<RegionGeometryResponse>(
+        API_ENDPOINTS.MUNICIPALITY.GEOMETRY,
+        {
+            params: {
+                region_type: region.type,
+                name: region.name,
+                bundesland: region.bundesland,
+                bezirk: region.bezirk
+            }
+        }
+    );
+
+    return response.data;
 }

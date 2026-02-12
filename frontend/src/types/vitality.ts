@@ -4,10 +4,8 @@
 export const VegetationIndex = {
     NDVI: 'NDVI',   // Normalized Difference Vegetation Index
     EVI: 'EVI',     // Enhanced Vegetation Index
+    NDWI: 'NDWI',   // Normalized Difference Water Index
     NDMI: 'NDMI',   // Normalized Difference Moisture Index
-    SAVI: 'SAVI',   // Soil Adjusted Vegetation Index
-    MSAVI: 'MSAVI', // Modified Soil Adjusted Vegetation Index
-    NBR: 'NBR',     // Normalized Burn Ratio
 } as const;
 
 export type VegetationIndex = typeof VegetationIndex[keyof typeof VegetationIndex];
@@ -38,6 +36,14 @@ export const INDEX_INFO: Record<VegetationIndex, IndexInfo> = {
         maxValue: 1,
         colorScale: ['#d73027', '#fc8d59', '#fee08b', '#d9ef8b', '#91cf60', '#1a9850'],
     },
+    [VegetationIndex.NDWI]: {
+        id: VegetationIndex.NDWI,
+        name: 'NDWI',
+        description: 'Normalized Difference Water Index',
+        minValue: -1,
+        maxValue: 1,
+        colorScale: ['#f7fbff', '#deebf7', '#c6dbef', '#9ecae1', '#6baed6', '#2171b5'],
+    },
     [VegetationIndex.NDMI]: {
         id: VegetationIndex.NDMI,
         name: 'NDMI',
@@ -45,30 +51,6 @@ export const INDEX_INFO: Record<VegetationIndex, IndexInfo> = {
         minValue: -1,
         maxValue: 1,
         colorScale: ['#a50026', '#d73027', '#f46d43', '#74add1', '#4575b4', '#313695'],
-    },
-    [VegetationIndex.SAVI]: {
-        id: VegetationIndex.SAVI,
-        name: 'SAVI',
-        description: 'Minimizes soil brightness influences',
-        minValue: -1,
-        maxValue: 1,
-        colorScale: ['#d73027', '#fc8d59', '#fee08b', '#d9ef8b', '#91cf60', '#1a9850'],
-    },
-    [VegetationIndex.MSAVI]: {
-        id: VegetationIndex.MSAVI,
-        name: 'MSAVI',
-        description: 'Modified SAVI for low vegetation areas',
-        minValue: -1,
-        maxValue: 1,
-        colorScale: ['#d73027', '#fc8d59', '#fee08b', '#d9ef8b', '#91cf60', '#1a9850'],
-    },
-    [VegetationIndex.NBR]: {
-        id: VegetationIndex.NBR,
-        name: 'NBR',
-        description: 'Identifies burned areas and fire severity',
-        minValue: -1,
-        maxValue: 1,
-        colorScale: ['#7f3b08', '#b35806', '#e08214', '#fdb863', '#fee0b6', '#d8daeb'],
     },
 };
 
@@ -79,6 +61,10 @@ export interface AnalysisRequest {
     startDate: string;
     endDate: string;
     cloudCoverMax?: number;
+    /** BBox for ingestion: [minLon, minLat, maxLon, maxLat] */
+    bbox?: [number, number, number, number];
+    /** Optional specific geometry for this request (for sub-region clipping) */
+    geometry?: GeoJSON.Geometry;
 }
 
 export interface AnalysisStats {
@@ -108,8 +94,14 @@ export interface AnalysisResult {
     stats: AnalysisStats;
     imageUrl?: string;
     overlayUrl?: string;
+    /** S3 path for TiTiler (legacy, single tile) */
+    scenePath?: string;
+    /** S3 paths for all tiles covering the region (multi-tile support) */
+    scenePaths?: string[];
     createdAt: string;
     status: AnalysisStatus;
+    /** Specific geometry (sub-region) used for this result */
+    geometry?: GeoJSON.Geometry;
     errorMessage?: string;
 }
 

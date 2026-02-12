@@ -7,47 +7,8 @@ import type { Region, CreateRegionInput, GeoJSONPolygon } from '../types';
 const STORAGE_KEY = 'vitalityforest_regions';
 
 // Initial demo regions
-const INITIAL_REGIONS: Region[] = [
-    {
-        id: 'region-1',
-        name: 'Schwarzwald Nord',
-        description: 'Nördlicher Teil des Schwarzwalds',
-        geometry: {
-            type: 'Polygon',
-            coordinates: [[[8.0, 48.5], [8.5, 48.5], [8.5, 49.0], [8.0, 49.0], [8.0, 48.5]]],
-        },
-        areaHectares: 125000,
-        createdAt: '2024-01-15T10:00:00Z',
-        updatedAt: '2024-01-15T10:00:00Z',
-        userId: 'user-123',
-    },
-    {
-        id: 'region-2',
-        name: 'Bayerischer Wald',
-        description: 'Nationalpark Bayerischer Wald',
-        geometry: {
-            type: 'Polygon',
-            coordinates: [[[13.2, 48.9], [13.5, 48.9], [13.5, 49.1], [13.2, 49.1], [13.2, 48.9]]],
-        },
-        areaHectares: 24250,
-        createdAt: '2024-02-20T14:30:00Z',
-        updatedAt: '2024-02-20T14:30:00Z',
-        userId: 'user-123',
-    },
-    {
-        id: 'region-3',
-        name: 'Harz Nationalpark',
-        description: 'Nationalpark Harz mit Brocken',
-        geometry: {
-            type: 'Polygon',
-            coordinates: [[[10.5, 51.7], [10.9, 51.7], [10.9, 51.9], [10.5, 51.9], [10.5, 51.7]]],
-        },
-        areaHectares: 24700,
-        createdAt: '2024-03-10T09:15:00Z',
-        updatedAt: '2024-03-10T09:15:00Z',
-        userId: 'user-123',
-    },
-];
+// Initial regions (empty)
+const INITIAL_REGIONS: Region[] = [];
 
 // Load regions from localStorage
 const loadRegions = (): Region[] => {
@@ -59,8 +20,7 @@ const loadRegions = (): Region[] => {
     } catch (e) {
         console.error('Error loading regions from localStorage:', e);
     }
-    // Initialize with demo regions
-    saveRegions(INITIAL_REGIONS);
+    // Initialize with empty array if nothing stored
     return INITIAL_REGIONS;
 };
 

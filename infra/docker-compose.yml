@@ -103,6 +103,8 @@ services:
       AWS_SECRET_ACCESS_KEY: admin123
       AWS_DEFAULT_REGION: us-east-1
       AWS_VIRTUAL_HOSTING: "false"
+      # Enable CORS for frontend Canvas access
+      CORS_ORIGINS: "*"
       # Ensure TiTiler binds to correct port
       PORT: "8000"
     depends_on:

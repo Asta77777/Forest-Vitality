@@ -44,6 +44,8 @@ export const API_ENDPOINTS = {
   INGEST: {
     /** Ingest satellite data for a region and time range */
     SCENES: '/ingest/',
+    /** Streaming ingestion status (SSE) */
+    STREAM: '/ingest/stream',
   },
 
   /**
@@ -60,7 +62,12 @@ export const API_ENDPOINTS = {
   MUNICIPALITY: {
     /** Look up municipality by name */
     LOOKUP: '/municipality/lookup',
+    /** Search regions hierarchically */
+    REGIONS: '/municipality/regions',
+    /** Get region geometry */
+    GEOMETRY: '/municipality/regions/geometry',
   },
+
 
   /**
    * Logging endpoints

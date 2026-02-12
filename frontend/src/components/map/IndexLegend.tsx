@@ -5,9 +5,11 @@ import './IndexLegend.css';
 interface IndexLegendProps {
   indexType: VegetationIndex;
   indexInfo: IndexInfo;
+  opacity?: number;
+  onOpacityChange?: (opacity: number) => void;
 }
 
-export const IndexLegend = ({ indexType, indexInfo }: IndexLegendProps) => {
+export const IndexLegend = ({ indexType, indexInfo, opacity = 0.9, onOpacityChange }: IndexLegendProps) => {
   return (
     <div className="index-legend">
       <div className="legend-header">
@@ -43,6 +45,24 @@ export const IndexLegend = ({ indexType, indexInfo }: IndexLegendProps) => {
           <span className="category-label">Hoch / Gesund</span>
         </div>
       </div>
+
+      {/* Opacity Slider */}
+      {onOpacityChange && (
+        <div className="legend-opacity">
+          <div className="opacity-header">
+            <span className="opacity-label">Transparenz</span>
+            <span className="opacity-value">{Math.round(opacity * 100)}%</span>
+          </div>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value={Math.round(opacity * 100)}
+            onChange={(e) => onOpacityChange(Number(e.target.value) / 100)}
+            className="opacity-slider"
+          />
+        </div>
+      )}
     </div>
   );
 };

@@ -18,7 +18,15 @@ from backend_app.security.bundles.security.domain.principal import Principal
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-chat_service = ChatAgentService()
+# Lazy initialization - service is created on first use to avoid requiring
+# Azure OpenAI credentials at import time
+chat_service = None
+
+def get_chat_service():
+    global chat_service
+    if chat_service is None:
+        chat_service = ChatAgentService()
+    return chat_service
 
 
 # =============================================================================
@@ -106,7 +114,7 @@ async def chat(
             request.geo_context = request.geo_context.model_dump()
         
         # Call the AI service
-        response = chat_service.chat(request)
+        response = get_chat_service().chat(request)
         
         logger.info(f"[CHAT] Response generated successfully")
         return response
@@ -125,5 +133,5 @@ async def chat_health():
     return {
         "status": "ok",
         "service": "chat_agent",
-        "tools_loaded": len(chat_service.tools) if hasattr(chat_service, 'tools') else 0
+        "tools_loaded": len(chat_service.tools) if chat_service and hasattr(chat_service, 'tools') else 0
     }

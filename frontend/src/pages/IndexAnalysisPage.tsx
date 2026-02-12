@@ -1,44 +1,113 @@
 // Index Analysis Page Component
 import { useState } from 'react';
-import { useRegions, useAnalysis } from '../hooks';
+import { useRegionSearch, useAnalysis } from '../hooks';
 import { useAuth } from '../hooks';
 import { canAnalyze } from '../utils/roleUtils';
 import { MapView } from '../components/map/MapView';
 import { IndexLegend } from '../components/map/IndexLegend';
 import { IndexSelector } from '../components/indexCalculator/IndexSelector';
 import { RunAnalysisButton } from '../components/indexCalculator/RunAnalysisButton';
+import { RegionSearchbox } from '../components/regions/RegionSearchbox';
 import { VegetationIndex, INDEX_INFO, AnalysisStatus } from '../types/vitality';
 import './IndexAnalysisPage.css';
 
 const IndexAnalysisPage = () => {
-    const { regions, selectedRegion, selectRegion } = useRegions();
+    // Use new region search hook instead of old useRegions
+    const {
+        query,
+        setQuery,
+        results,
+        selectedRegion,
+        selectRegion,
+        selectedGeometry,
+        isLoading: isRegionLoading
+    } = useRegionSearch();
+
     const { currentJob, isLoading, runAnalysis, getResultsByRegion } = useAnalysis();
     const { user } = useAuth();
 
     const [selectedIndex, setSelectedIndex] = useState<VegetationIndex>(VegetationIndex.NDVI);
-    const [startDate, setStartDate] = useState(() => {
+    const [overlayOpacity, setOverlayOpacity] = useState(0.9);
+    // Single date instead of range (cleaner for single-scene analysis)
+    const [analysisDate, setAnalysisDate] = useState(() => {
         const date = new Date();
-        date.setMonth(date.getMonth() - 1);
+        date.setDate(date.getDate() - 7); // Default: 1 week ago (more likely to have clear imagery)
         return date.toISOString().split('T')[0];
     });
-    const [endDate, setEndDate] = useState(() => new Date().toISOString().split('T')[0]);
-    const [resultsOpen, setResultsOpen] = useState(false);
 
     // Check if user can run analysis
     const userCanAnalyze = canAnalyze(user);
 
-    const regionResults = selectedRegion ? getResultsByRegion(selectedRegion.id) : [];
-    const latestResult = regionResults[0];
+    // Get region ID for analysis results (use region name as ID for now)
+    const regionId = selectedRegion ? `${selectedRegion.type}-${selectedRegion.name}` : null;
+    const regionResults = regionId ? getResultsByRegion(regionId) : [];
 
     const handleRunAnalysis = async () => {
-        if (!selectedRegion) return;
+        if (!selectedRegion || !selectedRegion.bbox) return;
 
-        await runAnalysis({
-            regionId: selectedRegion.id,
-            indexType: selectedIndex,
-            startDate,
-            endDate,
-        });
+        // Determine if we need to split the region (MultiPolygon)
+        let subRegions: { bbox: [number, number, number, number], geometry: any }[] = [];
+
+        // Recursive helper to flatten geometry into sub-regions
+        const processGeometry = (geo: any) => {
+            if (geo.type === 'Polygon') {
+                const coords = geo.coordinates;
+                const ring = coords[0];
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                ring.forEach((p: any) => {
+                    const [x, y] = p;
+                    minX = Math.min(minX, x);
+                    minY = Math.min(minY, y);
+                    maxX = Math.max(maxX, x);
+                    maxY = Math.max(maxY, y);
+                });
+                subRegions.push({
+                    bbox: [minX, minY, maxX, maxY],
+                    geometry: geo
+                });
+            } else if (geo.type === 'MultiPolygon') {
+                geo.coordinates.forEach((coords: any) => {
+                    processGeometry({ type: 'Polygon', coordinates: coords });
+                });
+            } else if (geo.type === 'GeometryCollection') {
+                // Check if geometries exists and is array
+                if (geo.geometries && Array.isArray(geo.geometries)) {
+                    geo.geometries.forEach((g: any) => processGeometry(g));
+                }
+            }
+        };
+
+        if (selectedGeometry) {
+            console.log('[Analysis] Processing geometry type:', selectedGeometry.type);
+            processGeometry(selectedGeometry);
+
+            // If flattening produced no regions (e.g. empty collection), fallback
+            if (subRegions.length === 0) {
+                subRegions = [{ bbox: selectedRegion.bbox, geometry: selectedGeometry }];
+            }
+        } else {
+            subRegions = [{ bbox: selectedRegion.bbox, geometry: selectedGeometry }];
+        }
+
+        // Run analysis for each sub-region sequentially
+        for (let i = 0; i < subRegions.length; i++) {
+            const sub = subRegions[i];
+            console.log(`[Analysis] Processing sub-region ${i + 1}/${subRegions.length}`);
+
+            try {
+                await runAnalysis({
+                    regionId: regionId!,
+                    indexType: selectedIndex,
+                    startDate: analysisDate,
+                    endDate: analysisDate,
+                    bbox: sub.bbox,
+                    geometry: sub.geometry,
+                }, { append: i > 0 }); // Append subsequent results
+            } catch (e) {
+                console.warn(`[Analysis] Failed to load sub-region ${i + 1}`, e);
+                // Continue with next region
+            }
+        }
     };
 
     const isAnalyzing = currentJob?.status === AnalysisStatus.PROCESSING;
@@ -49,21 +118,18 @@ const IndexAnalysisPage = () => {
             <div className="analysis-sidebar">
                 <h3 className="sidebar-title">🔬 Analyse-Parameter</h3>
 
-                {/* Region Selection */}
+                {/* Region Selection - New Searchbox */}
                 <div className="control-group">
                     <label className="control-label">Region</label>
-                    <select
-                        value={selectedRegion?.id || ''}
-                        onChange={(e) => selectRegion(e.target.value || null)}
-                        className="region-select"
-                    >
-                        <option value="">Region auswählen...</option>
-                        {regions.map((region) => (
-                            <option key={region.id} value={region.id}>
-                                {region.name}
-                            </option>
-                        ))}
-                    </select>
+                    <RegionSearchbox
+                        query={query}
+                        onQueryChange={setQuery}
+                        results={results}
+                        selectedRegion={selectedRegion}
+                        onSelect={selectRegion}
+                        isLoading={isRegionLoading}
+                        placeholder="Bundesland, Bezirk oder Kreis suchen..."
+                    />
                 </div>
 
                 {/* Index Selection */}
@@ -77,31 +143,26 @@ const IndexAnalysisPage = () => {
                             />
                         </div>
 
-                        {/* Date Range */}
+                        {/* Date Selection (Single Day) */}
                         <div className="control-group">
-                            <label className="control-label">Zeitraum</label>
-                            <div className="date-range">
-                                <input
-                                    type="date"
-                                    value={startDate}
-                                    onChange={(e) => setStartDate(e.target.value)}
-                                    className="date-input"
-                                />
-                                <span className="date-separator">bis</span>
-                                <input
-                                    type="date"
-                                    value={endDate}
-                                    onChange={(e) => setEndDate(e.target.value)}
-                                    className="date-input"
-                                />
-                            </div>
+                            <label className="control-label">Analysedatum</label>
+                            <input
+                                type="date"
+                                value={analysisDate}
+                                onChange={(e) => setAnalysisDate(e.target.value)}
+                                className="date-input"
+                                max={new Date().toISOString().split('T')[0]}
+                            />
+                            <span className="date-hint">Wähle einen Tag mit guter Satellitenabdeckung</span>
                         </div>
+
+
 
                         {/* Run Button */}
                         <RunAnalysisButton
                             onClick={handleRunAnalysis}
                             isLoading={isAnalyzing}
-                            disabled={!selectedRegion || isLoading}
+                            disabled={!selectedRegion || !selectedRegion.bbox || isLoading}
                             progress={currentJob?.progress}
                         />
                     </>
@@ -118,94 +179,22 @@ const IndexAnalysisPage = () => {
             {/* Center - Map */}
             <div className="analysis-map-container">
                 <MapView
-                    regions={regions}
-                    selectedRegionId={selectedRegion?.id}
-                    onRegionClick={selectRegion}
-                    analysisOverlay={latestResult}
+                    selectedBbox={selectedRegion?.bbox}
+                    selectedGeometry={selectedGeometry}
+                    selectedRegionName={selectedRegion?.name}
+                    analysisOverlay={null}
+                    analysisOverlays={regionResults.filter(r => r.indexType === selectedIndex)}
+                    overlayOpacity={overlayOpacity}
                 />
 
-                {latestResult && resultsOpen && (
+                {regionResults.length > 0 && (
                     <IndexLegend
-                        indexType={latestResult.indexType}
-                        indexInfo={INDEX_INFO[latestResult.indexType]}
+                        indexType={selectedIndex}
+                        indexInfo={INDEX_INFO[selectedIndex]}
+                        opacity={overlayOpacity}
+                        onOpacityChange={setOverlayOpacity}
                     />
                 )}
-
-                {/* Toggle Button for Results Panel */}
-                <button
-                    className={`results-toggle ${resultsOpen ? 'open' : ''}`}
-                    onClick={() => setResultsOpen(!resultsOpen)}
-                    title={resultsOpen ? 'Ergebnisse ausblenden' : 'Ergebnisse einblenden'}
-                >
-                    <span className="toggle-icon">{resultsOpen ? '→' : '←'}</span>
-                    <span className="toggle-label">Ergebnisse</span>
-                    {regionResults.length > 0 && (
-                        <span className="toggle-count">{regionResults.length}</span>
-                    )}
-                </button>
-            </div>
-
-            {/* Right Sidebar - Results (Collapsible) */}
-            <div className={`results-sidebar ${resultsOpen ? 'open' : 'closed'}`}>
-                <div className="results-sidebar-content">
-                    <h3 className="sidebar-title">📊 Ergebnisse</h3>
-
-                    {regionResults.length === 0 ? (
-                        <div className="empty-results">
-                            <span className="empty-icon">📋</span>
-                            <p>
-                                {selectedRegion
-                                    ? 'Noch keine Analysen'
-                                    : 'Wähle eine Region'}
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="results-list">
-                            {regionResults.map((result, index) => (
-                                <div
-                                    key={result.id}
-                                    className={`result-card ${index === 0 ? 'result-card--latest' : ''}`}
-                                >
-                                    <div className="result-card-header">
-                                        <span className="result-index-badge">
-                                            {result.indexType}
-                                        </span>
-                                        {index === 0 && (
-                                            <span className="latest-badge">Neu</span>
-                                        )}
-                                    </div>
-
-                                    <div className="result-date">
-                                        {new Date(result.createdAt).toLocaleDateString('de-DE', {
-                                            day: '2-digit',
-                                            month: 'short',
-                                            year: 'numeric'
-                                        })}
-                                    </div>
-
-                                    <div className="result-stats-grid">
-                                        <div className="stat-box">
-                                            <span className="stat-value">{result.stats.mean.toFixed(3)}</span>
-                                            <span className="stat-label">Ø</span>
-                                        </div>
-                                        <div className="stat-box">
-                                            <span className="stat-value">{result.stats.min.toFixed(3)}</span>
-                                            <span className="stat-label">Min</span>
-                                        </div>
-                                        <div className="stat-box">
-                                            <span className="stat-value">{result.stats.max.toFixed(3)}</span>
-                                            <span className="stat-label">Max</span>
-                                        </div>
-                                        <div className="stat-box">
-                                            <span className="stat-value">{result.stats.stdDev.toFixed(3)}</span>
-                                            <span className="stat-label">σ</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
             </div>
         </div>
     );
